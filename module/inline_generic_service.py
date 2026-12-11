@@ -163,6 +163,16 @@ BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
 BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
 GUM_CLEAR = 0.002                    # never closer to the gum top than this
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
+# task 9: floss every gap (rod held by both arms)
+FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
+FLOSS_SLOPE = 0.25                   # rod rises inward 25 mm per 100 mm so it clears the teeth across the arch
+FLOSS_OUT = 0.05                     # outer pad this far outside the gap (clear of the gum, which ends ~18 mm out)
+FLOSS_APPROACH = 0.035               # enter each gap from this far above
+FLOSS_SAFE_Z = 0.87                  # gap-to-side travel / turn-over height
+FLOSS_SAW = 0.008                    # saw stroke along the rod, each way
+FLOSS_MIN_ABOVE_GUM = 0.007          # rod centre at the gap never lower than gum top + this
+FLOSS_SIDE_MM = 1.5                  # rod must pass within this of the gap centre line
+GUM_WIDE = 0.018                     # gum reaches this far either side of a gap centre, cheek to tongue
 
 
 def quat_tilt_deg(q):
@@ -835,7 +845,99 @@ class GenericService(Generic, EasyResource):
         return {"passed": len(done) == 16, "summary": f"brushed {len(done)}/16 teeth (tip on the outer face, stroke "
                 f"up and down, brush bottom never below the gum at z {GUM_TOP})", "metrics": {"teeth": log}}
 
-    TASKS = {"crowns": "task_crowns", "gold": "task_gold", "brush": "task_brush"}
+    # ---- task 9: floss every gap with the two-arm rod
+    def floss_pads(self, gp, u, z, outer, shift=0.0):
+        """Pad targets that put the rod through gap point gp (xy) at height z, running along the outward direction u,
+        rising inward by FLOSS_SLOPE so it clears the teeth across the arch. `outer` arm holds the end FLOSS_OUT
+        outside the gap; shift slides the rod along its own axis (the saw stroke)."""
+        k = 1 / math.sqrt(1 + FLOSS_SLOPE ** 2)                 # horizontal share of a length along the rod
+        sides = {outer: FLOSS_OUT + shift, ("right" if outer == "left" else "left"): FLOSS_OUT - 2 * FLOSS_GRASP_Y + shift}
+        yaw = math.atan2(u[1], u[0]) + math.pi / 2              # jaws close across the rod
+        return {s: (float(gp[0] + u[0] * d * k), float(gp[1] + u[1] * d * k), float(z - FLOSS_SLOPE * d * k) + self.rod_off, yaw)
+                for s, d in sides.items()}
+
+    def rod_check(self, fp, gp, u, top):
+        """Grade one floss position from the world: rod axis offset from the gap centre line, height at the gap,
+        lowest rod point over the gum (gum reaches GUM_WIDE past the tooth faces)."""
+        w, x, y, z = fp["orientation_wxyz"]
+        ry = np.array([2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)])
+        c = np.array(fp["position"])
+        h = ry[:2] / (np.linalg.norm(ry[:2]) or 1)
+        s0 = float((np.array(gp) - c[:2]) @ h) / (np.linalg.norm(ry[:2]) or 1)   # rod parameter above the gap
+        at = c + ry * s0
+        side_mm = 1000 * float(abs((at[:2] - np.array(gp)) @ np.array([-u[1], u[0]])))
+        low = min(float((c + ry * (s0 + ds))[2]) for ds in np.linspace(-GUM_WIDE, GUM_WIDE, 9)) - FLOSS_T / 2
+        return {"side_mm": round(side_mm, 2), "z_at_gap": round(float(at[2]), 4), "below_top": bool(at[2] < top),
+                "low_over_gum": round(low, 4)}
+
+    async def task_floss_gaps(self):
+        """Task 9: pick the rod with both arms, then for each of the 15 gaps (arch order) lower it into the gap at the
+        middle of the shorter tooth's height (never lower than GUM_TOP + clearance), saw left-right along the rod,
+        lift out. Left-side gaps: left arm holds the outer end. Before the right side the rod is turned 180 deg about
+        its middle above the jaw, so each arm stays on its own side."""
+        arch = await self.arch()
+        blobs, _ = await self.detect_teeth()
+        by = {b["num"]: b for b in blobs if "num" in b}
+        pre = await self.test_floss_pick()
+        if not pre["passed"]:
+            return {"passed": False, "summary": f"could not pick up the floss: {pre['summary']}", "metrics": pre["metrics"]}
+        fp = await self.truth("floss")             # rod height in the pads (it slides a few mm when lifted)
+        self.rod_off = 0.0
+        self.rod_off = float(np.mean([p[2] for p in self.held.values()]) - fp["position"][2])
+        log, ok, outer = {}, True, "left"
+        for i in range(len(ARCH) - 1):
+            a, b = ARCH[i], ARCH[i + 1]
+            if a not in by or b not in by:
+                continue
+            pa, pb = by[a]["pts"], by[b]["pts"]
+            ca, cb = np.array([by[b]["cx"], by[b]["cy"]]), np.array([by[a]["cx"], by[a]["cy"]])
+            na = pa[np.argsort(np.linalg.norm(pa - ca, axis=1))[:300]]
+            nb = pb[np.argsort(np.linalg.norm(pb - cb, axis=1))[:300]]
+            d = np.linalg.norm(na[:, None] - nb[None], axis=2)
+            ia, ib = np.unravel_index(np.argmin(d), d.shape)
+            gp = (na[ia] + nb[ib]) / 2                              # gap centre: midway between the closest edges
+            u = arch[a]["n"] + arch[b]["n"]
+            u /= np.linalg.norm(u)
+            top = min(arch[a]["top"], arch[b]["top"])
+            z = max((GUM_TOP + top) / 2, GUM_TOP + FLOSS_MIN_ABOVE_GUM)    # middle of the tooth, well above the gum
+            if a == 25 and outer == "left":                        # turn the rod over before the right side
+                prev = self.pads
+                mid = (np.array(prev["left"][:2]) + np.array(prev["right"][:2])) / 2
+                v = np.array(prev["left"][:2]) - mid
+                ang0 = math.atan2(v[1], v[0])
+                rad = float(np.linalg.norm(v))
+                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in prev.items()}, steps=3)
+                for k in range(1, 9):
+                    ang = ang0 + math.pi * k / 8
+                    e = np.array([math.cos(ang), math.sin(ang)]) * rad
+                    yaw = ang + math.pi / 2
+                    await self.move_both({"left": (*(mid + e), FLOSS_SAFE_Z, yaw),
+                                          "right": (*(mid - e), FLOSS_SAFE_Z, yaw)}, steps=1)
+                outer = "right"
+            above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
+            if i == 0 or a == 25:
+                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=6)
+            await self.move_both(above, steps=3)
+            await self.move_both(self.floss_pads(gp, u, z, outer), steps=3)
+            checks = [self.rod_check(await self.truth("floss"), gp, u, top)]
+            for sh in (FLOSS_SAW, -FLOSS_SAW, FLOSS_SAW, 0.0):   # saw left and right along the rod
+                await self.move_both(self.floss_pads(gp, u, z, outer, shift=sh), steps=1)
+                checks.append(self.rod_check(await self.truth("floss"), gp, u, top))
+            await self.move_both(above, steps=2)
+            r = {"gap_xy": [round(float(v), 4) for v in gp], "z": round(z, 4), "outer_arm": outer,
+                 "max_side_mm": max(c["side_mm"] for c in checks), "in_gap": all(c["below_top"] for c in checks),
+                 "lowest_over_gum": min(c["low_over_gum"] for c in checks)}
+            r["passed"] = r["max_side_mm"] <= FLOSS_SIDE_MM and r["in_gap"] and r["lowest_over_gum"] >= GUM_TOP
+            ok &= r["passed"]
+            log[f"{a}-{b}"] = r
+        await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
+        good = sum(r["passed"] for r in log.values())
+        low = min(r["lowest_over_gum"] for r in log.values()) if log else None
+        return {"passed": ok and len(log) == 15, "summary": f"flossed {good}/15 gaps; rod never below z {low} "
+                f"(gum top {GUM_TOP})", "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
+                                                     round(1000 * self.rod_off, 1), "gaps": log}}
+
+    TASKS = {"crowns": "task_crowns", "gold": "task_gold", "brush": "task_brush", "floss_gaps": "task_floss_gaps"}
 
     async def start_task(self, name):
         """Dental tasks take minutes (longer than a DoCommand call should block): run in the background, poll `job`."""
