@@ -20,6 +20,13 @@
 - **Scripts:** `scripts/gen_scene.py` regenerates the whole machine config (`machine-configs/den-bot.json`). `scripts/gen_jaw.py` builds the jaw and the preview.
 - **Known issue:** both arms start with their bases turned away from the jaw. The fix is to flip the base angles in `initial_joint_positions_deg` in `gen_scene.py`.
 
+## Round 4: tests 1–4 pass (7/7, twice in a row)
+- The tests live in service `code-1` (an inline Python module on Den-Bot). The source is mirrored in `module/dentist.py`; edit it with the MCP tools `read_inline_module_code` / `edit_inline_module_code`. Saving reloads the module in about 1 minute.
+- Run one test: `viam` DoCommand on `code-1` `{"command":"test","name":"count_teeth"}`. Names: `count_teeth`, `gaps`, `colors`, `floss_pick`, `floss_x`, `floss_y`, `floss_z`.
+- Run all: `{"command":"run"}` takes ~2 min, longer than the call waits. Read the result with `{"command":"status"}`. `{"command":"reset"}` resets the cell.
+- New camera `top-cam` (straight-down depth). Colours are sampled in `scene-cam`: don't move it, or update `SCENE_POS`/`SCENE_TGT` in the module.
+- Decisions and gotchas: QC.md round 4.
+
 ## Open tasks (pick one, then write your name next to it)
 1. **Module from the template** (critical path, needed to submit)
    - Fork github.com/viam-devrel/simjam-module-template into this repo's layout.

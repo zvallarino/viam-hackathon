@@ -125,6 +125,10 @@ def components(jaw_and_props):
          "frame": {"parent": "world", "translation": {"x": 1500, "y": -900, "z": 1500}},
          "attributes": {"world": "sim-world", "width": 1280, "height": 720,
                         "target": [JAW_CENTER[0] + 0.1, 0.0, TABLE_TOP + 0.05]}},
+        # top-down depth camera for the tooth tests (QC round 4)
+        {"name": "top-cam", "api": "rdk:component:camera", "model": "viam-labs:isaac-sim:camera",
+         "attributes": {"world": "sim-world", "depth": True, "width": 1280, "height": 1280, "fov_deg": 26,
+                        "position": [JAW_CENTER[0], 0, 1.5], "target": [JAW_CENTER[0] - 0.0001, 0, 0.79]}},
     ]
     return comps
 
@@ -145,9 +149,15 @@ def main():
     cfg = {
         "components": components(props),
         "modules": [{"type": "registry", "name": "isaac-sim", "module_id": "viam-labs:isaac-sim",
-                     "version": "0.0.7-rc6", "first_run_timeout": "2h0m0s"}],
+                     "version": "0.0.7-rc6", "first_run_timeout": "2h0m0s"},
+                    # test abilities (module/dentist.py), inline module on Den-Bot
+                    {"type": "registry", "name": "hackathons_37368773-fbd4-4bb9-b684-a4197be32ede",
+                     "module_id": "hackathons:37368773-fbd4-4bb9-b684-a4197be32ede", "version": "latest"}],
         "services": [{"name": "world-state", "api": "rdk:service:world_state_store",
-                      "model": "rdk:builtin:builtin", "attributes": {}}],
+                      "model": "rdk:builtin:builtin", "attributes": {}},
+                     {"name": "code-1", "api": "rdk:service:generic",
+                      "model": "hackathons:37368773-fbd4-4bb9-b684-a4197be32ede:generic-service",
+                      "attributes": {"world": "sim-world", "camera": "top-cam"}}],
     }
     out = ROOT / "machine-configs" / "den-bot.json"
     out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
