@@ -58,23 +58,42 @@ def decor():
     return props
 
 
-def tray_and_tools():
+def tray_and_tools(floss_t, teeth):
+    """Tool tray. floss_t = floss thickness (1/3 of the smallest tooth gap).
+
+    Isaac props are single boxes, so:
+      - floss: a thin square rod (floss_t x floss_t), raised on two rests so both
+        grippers can wrap it (left arm takes the +y end, right arm the -y end).
+      - floss pick: one thin blade, floss_t thick, so the part that goes between
+        teeth fits the gap; it rests on a stand so a gripper can reach under it.
+      - gold tooth = cavity tooth (tooth_24) size; crowns = minor tooth (tooth_20)
+        size plus 1.5 mm per side so they fit over it.
+    """
     z0 = TABLE_TOP
-    tray = [
-        box("tray", (TRAY_X, 0.0, z0 + 0.004), (0.16, 0.44, 0.008), [0.78, 0.8, 0.83]),
-        box("tray_rim_front", (TRAY_X + 0.078, 0.0, z0 + 0.012), (0.006, 0.44, 0.016), [0.7, 0.72, 0.75]),
-        box("tray_rim_back", (TRAY_X - 0.078, 0.0, z0 + 0.012), (0.006, 0.44, 0.016), [0.7, 0.72, 0.75]),
-    ]
+    steel, rim = [0.78, 0.8, 0.83], [0.7, 0.72, 0.75]
+    cav = next(t["scale"] for t in teeth if t["name"] == "tooth_24")
+    minor = next(t["scale"] for t in teeth if t["name"] == "tooth_20")
+    crown = [minor[0] + 0.003, minor[1] + 0.003, minor[2] + 0.002]
     top = z0 + 0.008
+    rest_h = 0.015
     porcelain, gold = [1.0, 1.0, 0.97], [0.85, 0.65, 0.13]
-    tools = [  # movable, light; sized for a 2F-85 gripper (85 mm opening)
-        box("crown_1", (TRAY_X, 0.17, top + 0.0125), (0.03, 0.03, 0.025), porcelain, fixed=False, mass=0.02),
-        box("crown_2", (TRAY_X, 0.12, top + 0.0125), (0.03, 0.03, 0.025), porcelain, fixed=False, mass=0.02),
-        box("gold_tooth", (TRAY_X, 0.07, top + 0.0125), (0.03, 0.03, 0.025), gold, fixed=False, mass=0.03),
-        box("brush", (TRAY_X, -0.02, top + 0.009), (0.02, 0.15, 0.018), [0.1, 0.6, 0.72], fixed=False, mass=0.03),
-        box("floss_pick", (TRAY_X, -0.1, top + 0.006), (0.015, 0.07, 0.012), [0.45, 0.85, 0.6], fixed=False, mass=0.01),
+    xa, xb = TRAY_X - 0.045, TRAY_X + 0.045  # back row (small tools), front row (floss)
+    return [
+        box("tray", (TRAY_X, 0.0, z0 + 0.004), (0.2, 0.44, 0.008), steel),
+        box("tray_rim_front", (TRAY_X + 0.098, 0.0, z0 + 0.012), (0.006, 0.44, 0.016), rim),
+        box("tray_rim_back", (TRAY_X - 0.098, 0.0, z0 + 0.012), (0.006, 0.44, 0.016), rim),
+        box("floss_rest_l", (xb, 0.09, top + rest_h / 2), (0.02, 0.02, rest_h), rim),
+        box("floss_rest_r", (xb, -0.09, top + rest_h / 2), (0.02, 0.02, rest_h), rim),
+        box("pick_stand", (xa, -0.15, top + rest_h / 2), (0.012, 0.03, rest_h), rim),
+        box("crown_1", (xa, 0.17, top + crown[2] / 2), crown, porcelain, fixed=False, mass=0.02),
+        box("crown_2", (xa, 0.12, top + crown[2] / 2), crown, porcelain, fixed=False, mass=0.02),
+        box("gold_tooth", (xa, 0.07, top + cav[2] / 2), cav, gold, fixed=False, mass=0.03),
+        box("brush", (xa, -0.04, top + 0.009), (0.02, 0.15, 0.018), [0.1, 0.6, 0.72], fixed=False, mass=0.03),
+        box("floss_pick", (xa, -0.15, top + rest_h + floss_t / 2), (0.03, 0.07, floss_t),
+            [0.45, 0.85, 0.6], fixed=False, mass=0.005),
+        box("floss", (xb, 0.0, top + rest_h + floss_t / 2), (floss_t, 0.30, floss_t),
+            [0.97, 0.97, 1.0], fixed=False, mass=0.005),
     ]
-    return tray + tools
 
 
 def components(jaw_and_props):
@@ -88,10 +107,6 @@ def components(jaw_and_props):
          "frame": {"parent": "world", "translation": {"x": 500, "y": 0, "z": mm(TABLE_TOP - 0.02)}},
          "attributes": {"geometries": [{"label": "table", "type": "box", "x": 900, "y": 1300, "z": 40,
                                         "translation": {"x": 0, "y": 0, "z": 0}}]}},
-        {"name": "floss-spool", "api": "rdk:component:generic", "model": "viam-labs:isaac-sim:obstacle",
-         "frame": {"parent": "world", "translation": {"x": mm(TRAY_X), "y": -170, "z": mm(TABLE_TOP + 0.008 + 0.03)},
-                   "geometry": {"type": "capsule", "r": 15, "l": 60}},
-         "attributes": {"world": "sim-world", "color": [0.95, 0.95, 0.95]}},
     ]
     for side, y, base_deg in (("left", ARM_Y, -90), ("right", -ARM_Y, 90)):
         comps.append({"name": f"{side}-arm", "api": "rdk:component:arm", "model": "viam-labs:isaac-sim:arm",
@@ -122,7 +137,10 @@ def main():
     gen_jaw.TABLE_TOP_M = TABLE_TOP
     gum, teeth, footprints = gen_jaw.build(args.scale, JAW_CENTER, 0.0)
     gen_jaw.check(teeth, footprints)
-    props = decor() + gum + teeth + tray_and_tools()
+    gap = gen_jaw.min_gap(footprints)[0]
+    floss_t = round(gap / 3, 4)
+    print(f"smallest tooth gap {gap * 1000:.1f} mm -> floss {floss_t * 1000:.1f} mm thick")
+    props = decor() + gum + teeth + tray_and_tools(floss_t, teeth)
 
     cfg = {
         "components": components(props),

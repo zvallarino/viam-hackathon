@@ -11,6 +11,21 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
+## 2026-12-11 · Round 3: gaps, floss and tool sizes
+**Changed**
+- Tooth gap raised from 1 mm to 2 mm (real size), with an extra check that clears the front-teeth midline. The smallest gap is now 5.4 mm (`tooth_22`/`tooth_23`).
+- **Floss:** a movable rod, 1.8 mm square (1/3 of the smallest gap) and 300 mm long, sitting on two rests so both grippers can wrap it. It replaces the fixed capsule spool. Isaac's movable props can only be boxes.
+- **Floss pick:** one blade, 1.8 mm thick (floss thickness), 30 × 70 mm, on a stand. Isaac can't join two boxes, so the handle is the same thickness, which you allowed.
+- **Gold tooth** is now the same size as `tooth_24` (15 × 18 × 27 mm).
+- **Crowns** are the `tooth_20` size plus 1.5 mm per side (24 × 27 × 26 mm), so they fit over the tooth.
+- The tray is wider (200 mm) to make room for two rows.
+- Added `TASKS.md`, the pass/fail checklist.
+
+**Gripper check:** the logs have no gripper errors (only normal startup waits), and both grippers report `ready`.
+**Incident:** the restart left the cloud GPU sandbox terminated (offline for more than 6 minutes). I restarted it with Viam MCP `start_simulation`. If Den-Bot stays offline, check `read_simulation`.
+**Check:** `status` shows 44 transforms (32 jaw + 3 tray + 3 rests/stand + 6 tools), matching the count. The scene camera shows the floss on its rests, the pick on its stand, the crowns and the gold tooth.
+**Status:** verified. The arms still start pointed away from the jaw (carried over from round 2).
+
 ## 2026-12-11 · Round 2: dentist office with two arms (`jaw-scene` branch)
 **Changed**
 - Two **UR5e** arms (`left-arm` at y=+0.42, `right-arm` at y=-0.42), each with a **Robotiq 2F-85** gripper, mounted on a table top at z=0.75 m.
