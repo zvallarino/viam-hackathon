@@ -998,10 +998,21 @@ class SimJamTest(Generic, EasyResource):
                 cmid = np.mean([v[:2] for v in cur.values()], axis=0)
                 lvl = {s: (float(v[0] + mid[0] - cmid[0]), float(v[1] + mid[1] - cmid[1]), FLOSS_SAFE_Z, 0.0, [0.0, -1.0, 0.0])
                        for s, v in cur.items()}
-                for phase, t, n in (("slide level", lvl, 30), ("turn and tilt", tgt, 15)):
-                    await self.move_both(t, steps=n)
+                # slide the way the passing floss_x/y/z tests move: straight 5 cm hops along one axis, 5 steps
+                # each, settle 0.5 s, check the hold; z first, then x, then y; then the small turn
+                hops = []
+                for ax in (2, 0, 1):
+                    cur_c = {s: list(self.pads[s]) if not hops else list(hops[-1][s][:3]) for s in lvl}
+                    dist = lvl["left"][ax] - cur_c["left"][ax]
+                    n = max(1, int(math.ceil(abs(dist) / 0.05)))
+                    for h in range(1, n + 1):
+                        hops.append({s: tuple(cur_c[s][:ax] + [cur_c[s][ax] + dist * h / n] + cur_c[s][ax + 1:]) + (0.0, [0.0, -1.0, 0.0])
+                                     for s in lvl})
+                for h, t in enumerate(hops + [tgt]):
+                    await self.move_both(t, steps=5)
+                    await asyncio.sleep(0.5)
                     if not all((await self.holding()).values()):
-                        log["carry"] = {"passed": False, "lost_rod_in": phase, "hold_detail": self.hold_detail}
+                        log["carry"] = {"passed": False, "lost_rod_at_hop": h, "of": len(hops) + 1, "hold_detail": self.hold_detail}
                         break
                 if "carry" in log:
                     ok = False
