@@ -964,7 +964,7 @@ class GenericService(Generic, EasyResource):
         self.rod_off = 0.0
         self.rod_off = float(np.mean([p[2] for p in self.held.values()]) - fp["position"][2])
         log, ok, outer = {}, True, "left"
-        for i in range(len(ARCH) - 1):
+        for i in reversed(range(len(ARCH) - 1)):    # nearest gap to the tray first: shortest carry
             a, b = ARCH[i], ARCH[i + 1]
             if a not in FLOSS_TEETH or b not in FLOSS_TEETH:
                 continue
