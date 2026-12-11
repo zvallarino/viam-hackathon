@@ -167,6 +167,7 @@ BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this f
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
+TASK_TIMEOUT_S = 240   # hard cap per background task so none can run forever
 TASK_NOTES = {"floss_gaps": "experimental, does not pass yet: the rod slips out of the pads on the 40 cm carry to the jaw (QC.md round 6)"}
 FLOSS_HANDOFFS = True                # carry via the hand-off rests + front tooth tops (needs the scene's floss_rest_mid_*)
 FLOSS_MID_X, FLOSS_REST_TOP = 0.64, 0.773   # hand-off rests (scripts/gen_scene.py), top z = the tray rests' top
@@ -1102,7 +1103,9 @@ class GenericService(Generic, EasyResource):
             t0 = time.monotonic()
             try:
                 await self.reset()
-                r = await getattr(self, self.TASKS[name])()
+                r = await asyncio.wait_for(getattr(self, self.TASKS[name])(), TASK_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                r = {"passed": False, "summary": f"{name} timed out after {TASK_TIMEOUT_S} s", "metrics": {}}
             except Exception as e:  # noqa: BLE001
                 r = {"passed": False, "summary": f"{name} error: {e!r}", "metrics": {}}
             r["metrics"]["run_time_s"] = round(time.monotonic() - t0, 1)
