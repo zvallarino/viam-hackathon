@@ -24,6 +24,7 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 | `task brush` (teeth 23–26) | **PASS 4/4** (bottom ≥ 0.7816, strokes 8–10.5 mm, 1 re-grip) | 76 s |
 | `task floss_gaps` | **EXPERIMENTAL – FAIL** (hand-off reached the mid rests, rod lost on the leg to the front teeth); ended cleanly | 25 s |
 
+- **Last floss try (16:20, commit 9987954, code-1 only):** single-step leg 2 + drop recovery. Finding: the rod never left the mid rests — `floss_regrip_on` lets go and closes again at rod height, but the pads don't catch it (rod still at (0.64, 0, 0.774)). So the hand-off failure is the RE-GRIP, not the slide. Recovery then grabbed at the wrong height and pushed the rod onto the floor. floss_gaps stays EXPERIMENTAL; next step would be to grab ~1 mm lower on the rest (same as the first pick from the tray rests) and verify with the hold check before leaving.
 - Registry module **0.0.9** built (linux/amd64 + darwin/arm64) from a clean `git archive` of b9113a9; Den-Bot pins 0.0.9; `simjam-test` answers `tasks` with floss_gaps marked experimental.
 
 ## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (APPLIED 16:05 to Den-Bot, together with the two floss mid rests)
