@@ -1,7 +1,7 @@
 {
   "$schema": "https://dl.viam.dev/module.schema.json",
   "module_id": "hackathons:dentist-bot",
-  "visibility": "private",
+  "visibility": "public",
   "url": "https://github.com/zvallarino/viam-hackathon",
   "description": "Dentist robot in Isaac Sim: a camera finds, measures and grades 16 teeth, and two UR5e arms pick up and move a floss rod together.",
   "markdown_link": "README.md",
