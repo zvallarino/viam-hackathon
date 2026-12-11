@@ -154,6 +154,7 @@ OLD_TOOTH_SPOT = (0.805, 0.19)       # free tray spot (front row, past the floss
 BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
 BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
 GUM_CLEAR = 0.006                    # brush bottom never closer to the gum top than this (gum reaches 6 mm past the faces)
+BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this far down the pads
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
@@ -788,12 +789,30 @@ class SimJamTest(Generic, EasyResource):
                 "metrics": {"slot": slot, "gold_off_mm": round(off, 2), "seat_mm": round(seat, 2),
                             "tilt_deg": round(tilt, 2), "old_tooth_moved_mm": round(moved, 1), "old_on_tray": on_tray}}
 
+    async def regrip_brush(self, side):
+        """Set the brush back on its tray spot and grip it again: it slides ~6 mm down the pads per tooth and would
+        fall out after two teeth. Lowers it so it lands 2 mm above the tray whatever the slip, then re-grips."""
+        p, gz = self.brush_home
+        g = self.grippers[side]
+        await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+        await self.move_both({side: (p[0], p[1], gz + self.brush_slip + 0.002, 0.0)}, steps=3)
+        await g.open()
+        await asyncio.sleep(0.4)
+        await self.move_both({side: (p[0], p[1], gz, 0.0)}, steps=1)
+        await g.grab()
+        await asyncio.sleep(0.6)
+        await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+        self.brush_off, self.brush_slip = gz - p[2], 0.0
+        self.regrips += 1
+
     async def brush_side(self, side, teeth, arch, log):
         """Hold the brush with its long axis along the tooth's outward normal, bristle end on the outer face, and
         stroke it up and down between just above the gum and the tooth top."""
         lo = GUM_TOP + BRUSH_T / 2 + GUM_CLEAR            # brush centre never lower: its bottom stays above the gum
         for n in teeth:
             self.progress(f"brushing tooth {n} ({side} arm)")
+            if self.brush_slip > BRUSH_REGRIP:
+                await self.regrip_brush(side)
             t = arch[n]
             hi = max(t["top"] - 0.002, lo + 0.008)
             yaw = t["n_ang"] + math.pi / 2                # jaws close across the brush
@@ -821,6 +840,7 @@ class SimJamTest(Generic, EasyResource):
                 raise RuntimeError(f"brush lost at tooth {n}")
             self.brush_off -= dz
             corr["out"] -= dout
+            self.brush_slip -= dz
             await self.move_both({side: at(0.0, hi)}, steps=1)
             rec = {"tip_mm": [], "z": [], "bottom_min": 9.0}
             for z in (lo, hi, lo, hi):
@@ -840,9 +860,10 @@ class SimJamTest(Generic, EasyResource):
         """Task 6: one arm at a time. Left arm brushes 24..17, puts the brush back; right arm brushes 25..32."""
         arch = await self.arch()
         log = {}
+        self.regrips = 0
         for side, teeth in (("left", LEFT), ("right", RIGHT)):
             p, gz = await self.tray_grip("brush")
-            self.brush_off = gz - p[2]
+            self.brush_off, self.brush_slip, self.brush_home = gz - p[2], 0.0, (p, gz)
             g = self.grippers[side]
             await g.open()
             await self.ready(side)
@@ -865,7 +886,8 @@ class SimJamTest(Generic, EasyResource):
         await self.move_both({s: HOME_PAD[s] for s in (getattr(self, "pads", None) or {})}, steps=2)
         done = [n for n in ARCH if log.get(n, {}).get("passed")]
         return {"passed": len(done) == 16, "summary": f"brushed {len(done)}/16 teeth (tip on the outer face, stroke "
-                f"up and down, brush bottom never below the gum at z {GUM_TOP})", "metrics": {"teeth": log}}
+                f"up and down, brush bottom never below the gum at z {GUM_TOP}); {self.regrips} re-grips",
+                "metrics": {"teeth": log, "regrips": self.regrips}}
 
     # ---- task 9: floss every gap with the two-arm rod
     def floss_pads(self, gp, u, z, outer, shift=0.0):
