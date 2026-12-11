@@ -536,8 +536,8 @@ class SimJamTest(Generic, EasyResource):
 
     async def holding(self):
         """Per gripper: the 2F-85 reports 'not holding' on a 1.8 mm rod (it closes almost fully), so a gripper also
-        counts as holding when the rod's axis passes within 6 mm of its finger pads. If one side lets go, the rod
-        tips away from that pad and the check fails."""
+        counts as holding while the rod at that gripper stays within 6 mm of the pads vertically (a gripper that lets
+        go drops its end) and 15 mm sideways (the rod may swivel a little in the jaws while still pinched)."""
         fp = await self.truth("floss")
         w, x, y, z = fp["orientation_wxyz"]
         ry = np.array([2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)])
@@ -553,9 +553,10 @@ class SimJamTest(Generic, EasyResource):
                 out[s] = rep
                 continue
             pad = np.array(pad)
-            off = 1000 * float(np.linalg.norm(c + float((pad - c) @ ry) * ry - pad))
-            out[s] = bool(rep) or off < 6.0
-            self.hold_detail[s] = {"gripper_reports": rep, "rod_to_pads_mm": round(off, 1)}
+            gap = c + float((pad - c) @ ry) * ry - pad     # pad -> nearest point on the rod axis
+            vert, side = 1000 * abs(float(gap[2])), 1000 * float(np.hypot(gap[0], gap[1]))
+            out[s] = bool(rep) or (vert < 6.0 and side < 15.0)
+            self.hold_detail[s] = {"gripper_reports": rep, "vertical_mm": round(vert, 1), "sideways_mm": round(side, 1)}
         return out
 
     async def ability_pick_floss(self):
@@ -636,7 +637,7 @@ class SimJamTest(Generic, EasyResource):
         return {"passed": ok, "summary": f"floss moved {moved:.1f} mm in {axis}, drift {drift:.1f} mm, "
                 f"start skew {skew:.3f} s, returned within {back:.1f} mm",
                 "metrics": {"moved_mm": round(moved, 2), "drift_mm": round(drift, 2), "start_skew_s": round(skew, 3),
-                            "return_err_mm": round(back, 2), "holding": hold}}
+                            "return_err_mm": round(back, 2), "holding": hold, "hold_detail": self.hold_detail}}
 
     # ------------------------------------------------------------------ reset / run
     async def reset(self):
