@@ -1003,7 +1003,7 @@ class GenericService(Generic, EasyResource):
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
             if i == 0 or a == 25:     # long carry: small steps so the pads keep their spacing on the rod
                 lift = FLOSS_SAFE_Z - min(p[2] for p in above.values())
-                await self.move_both({s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}, steps=20 if i == 0 else 3)
+                await self.move_both({s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}, steps=45 if i == 0 else 3)   # ~1 cm a step, as in the floss tests
             await self.move_both(above, steps=3)
             if not all((await self.holding()).values()):
                 log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
