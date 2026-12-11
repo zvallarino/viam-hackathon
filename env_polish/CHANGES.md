@@ -1,0 +1,346 @@
+# Den-Bot environment polish - local review
+
+Built locally from `den-bot.before-polish.json` (read-only backup). **Nothing has been sent to Viam.**
+
+## What changes
+
+- **71 new fixed background props** (all `world_state: false`) and one new camera `front-cam`.
+- **Removed (old floor-standing lamp):** `lamp_pole` and `lamp_boom`. The pole was ~0.75 m from the arm bases,
+  inside UR5e reach. `lamp_head` stays exactly where it was, now hung from the ceiling.
+- **Nothing else existing is modified**: table, teeth, gums, tray, tools, walls, cabinet, lamp_head, arms, grippers,  `top-cam`, `scene-cam`, `wrist-cam`, services and modules are byte-identical.
+- Diff (`diff.txt`, one line per item): 2 removed (lamp_boom, lamp_pole), 72 added.
+- Parts of one object (chair, each plant, window, door, ...) may touch each other; nothing may touch an
+  existing prop or a different new object.
+- Dentist chair faces the table (yaw 131 deg) on a rug; closest new prop to an arm base: 0.97 m (UR5e reach ~0.85 m).
+
+| group | props |
+|---|---|
+| back | `back_baseboard_0`, `back_wainscot_0`, `back_chair_rail_0`, `back_baseboard_1`, `back_wainscot_1`, `back_chair_rail_1`, `back_baseboard_2`, `back_wainscot_2`, `back_chair_rail_2` |
+| door | `door_panel`, `door_jamb_l`, `door_jamb_r`, `door_header`, `door_handle` |
+| xray | `xray_frame`, `xray_panel` |
+| wall | `wall_clock`, `wall_clock_rim` |
+| shelf | `shelf`, `shelf_item_0`, `shelf_item_1`, `shelf_item_2`, `shelf_item_3`, `shelf_item_4` |
+| sink | `sink_basin`, `sink_faucet` |
+| side | `side_baseboard`, `side_wainscot`, `side_chair_rail` |
+| poster | `poster`, `poster_smile`, `poster_tooth` |
+| window | `window_glass`, `window_frame_top`, `window_frame_bottom`, `window_frame_left`, `window_frame_right`, `window_mullion_v`, `window_mullion_h`, `window_mullion_h2`, `window_sill` |
+| plant | `plant_tall_pot`, `plant_tall_pot_rim`, `plant_tall_soil`, `plant_tall_stem`, `plant_tall_leaves_0`, `plant_tall_leaves_1`, `plant_tall_leaves_2`, `plant_short_pot`, `plant_short_pot_rim`, `plant_short_soil`, `plant_short_stem`, `plant_short_leaves_0`, `plant_short_leaves_1`, `plant_short_leaves_2` |
+| ceiling | `ceiling_light_mount`, `ceiling_light_rod`, `ceiling_light_collar`, `ceiling_light_panel` |
+| chair | `chair_rug`, `chair_rug_border`, `chair_base_plate`, `chair_pedestal`, `chair_seat`, `chair_backrest`, `chair_headrest`, `chair_footrest`, `chair_armrest_l`, `chair_arm_post_l`, `chair_armrest_r`, `chair_arm_post_r` |
+
+## Things to know before applying
+
+- The back and side walls appear in `scene-cam`'s background, and `simjam-test` uses `scene-cam` as its
+  colour camera: confirm with the teammate that their test only looks at the teeth.
+- Saving the config resets the sim (every prop, including movable `tooth_24`, returns to its start pose)
+  and needs a part restart (~3 min). Apply only at a time the flossing teammate picks.
+- Rollback: paste `den-bot.before-polish.json` back into the CONFIGURE tab, save, restart.
+
+## Safety check: 304/304 passed
+
+- [x] component `table` unchanged
+- [x] component `left-arm` unchanged
+- [x] component `left-gripper` unchanged
+- [x] component `right-arm` unchanged
+- [x] component `right-gripper` unchanged
+- [x] component `wrist-cam` unchanged
+- [x] component `scene-cam` unchanged
+- [x] component `top-cam` unchanged
+- [x] only new component is `front-cam`
+- [x] sim-world settings (other than the prop list) unchanged
+- [x] only ['lamp_boom', 'lamp_pole'] removed (old floor-standing lamp)
+- [x] all other 55 existing props (table, teeth, gums, tray, tools, decor, lamp_head) identical, same order
+- [x] removed props were not on the table
+- [x] services unchanged (`code-1`, `simjam-test`, `world-state`)
+- [x] modules unchanged
+- [x] nothing else changed
+- [x] new prop names are unique and new
+- [x] `back_baseboard_0` fixed and untracked
+- [x] `back_baseboard_0` off the table
+- [x] `back_baseboard_0` inside the room
+- [x] `back_baseboard_0` out of arm reach (2.00 m)
+- [x] `back_wainscot_0` fixed and untracked
+- [x] `back_wainscot_0` off the table
+- [x] `back_wainscot_0` inside the room
+- [x] `back_wainscot_0` out of arm reach (1.90 m)
+- [x] `back_chair_rail_0` fixed and untracked
+- [x] `back_chair_rail_0` off the table
+- [x] `back_chair_rail_0` inside the room
+- [x] `back_chair_rail_0` out of arm reach (1.90 m)
+- [x] `back_baseboard_1` fixed and untracked
+- [x] `back_baseboard_1` off the table
+- [x] `back_baseboard_1` inside the room
+- [x] `back_baseboard_1` out of arm reach (1.45 m)
+- [x] `back_wainscot_1` fixed and untracked
+- [x] `back_wainscot_1` off the table
+- [x] `back_wainscot_1` inside the room
+- [x] `back_wainscot_1` out of arm reach (1.31 m)
+- [x] `back_chair_rail_1` fixed and untracked
+- [x] `back_chair_rail_1` off the table
+- [x] `back_chair_rail_1` inside the room
+- [x] `back_chair_rail_1` out of arm reach (1.31 m)
+- [x] `back_baseboard_2` fixed and untracked
+- [x] `back_baseboard_2` off the table
+- [x] `back_baseboard_2` inside the room
+- [x] `back_baseboard_2` out of arm reach (2.06 m)
+- [x] `back_wainscot_2` fixed and untracked
+- [x] `back_wainscot_2` off the table
+- [x] `back_wainscot_2` inside the room
+- [x] `back_wainscot_2` out of arm reach (1.96 m)
+- [x] `back_chair_rail_2` fixed and untracked
+- [x] `back_chair_rail_2` off the table
+- [x] `back_chair_rail_2` inside the room
+- [x] `back_chair_rail_2` out of arm reach (1.96 m)
+- [x] `door_panel` fixed and untracked
+- [x] `door_panel` off the table
+- [x] `door_panel` inside the room
+- [x] `door_panel` out of arm reach (1.46 m)
+- [x] `door_jamb_l` fixed and untracked
+- [x] `door_jamb_l` off the table
+- [x] `door_jamb_l` inside the room
+- [x] `door_jamb_l` out of arm reach (1.85 m)
+- [x] `door_jamb_r` fixed and untracked
+- [x] `door_jamb_r` off the table
+- [x] `door_jamb_r` inside the room
+- [x] `door_jamb_r` out of arm reach (1.42 m)
+- [x] `door_header` fixed and untracked
+- [x] `door_header` off the table
+- [x] `door_header` inside the room
+- [x] `door_header` out of arm reach (1.91 m)
+- [x] `door_handle` fixed and untracked
+- [x] `door_handle` off the table
+- [x] `door_handle` inside the room
+- [x] `door_handle` out of arm reach (1.47 m)
+- [x] `xray_frame` fixed and untracked
+- [x] `xray_frame` off the table
+- [x] `xray_frame` inside the room
+- [x] `xray_frame` out of arm reach (1.39 m)
+- [x] `xray_panel` fixed and untracked
+- [x] `xray_panel` off the table
+- [x] `xray_panel` inside the room
+- [x] `xray_panel` out of arm reach (1.40 m)
+- [x] `wall_clock` fixed and untracked
+- [x] `wall_clock` off the table
+- [x] `wall_clock` inside the room
+- [x] `wall_clock` out of arm reach (1.60 m)
+- [x] `wall_clock_rim` fixed and untracked
+- [x] `wall_clock_rim` off the table
+- [x] `wall_clock_rim` inside the room
+- [x] `wall_clock_rim` out of arm reach (1.61 m)
+- [x] `shelf` fixed and untracked
+- [x] `shelf` off the table
+- [x] `shelf` inside the room
+- [x] `shelf` out of arm reach (1.25 m)
+- [x] `shelf_item_0` fixed and untracked
+- [x] `shelf_item_0` off the table
+- [x] `shelf_item_0` inside the room
+- [x] `shelf_item_0` out of arm reach (1.29 m)
+- [x] `shelf_item_1` fixed and untracked
+- [x] `shelf_item_1` off the table
+- [x] `shelf_item_1` inside the room
+- [x] `shelf_item_1` out of arm reach (1.29 m)
+- [x] `shelf_item_2` fixed and untracked
+- [x] `shelf_item_2` off the table
+- [x] `shelf_item_2` inside the room
+- [x] `shelf_item_2` out of arm reach (1.31 m)
+- [x] `shelf_item_3` fixed and untracked
+- [x] `shelf_item_3` off the table
+- [x] `shelf_item_3` inside the room
+- [x] `shelf_item_3` out of arm reach (1.33 m)
+- [x] `shelf_item_4` fixed and untracked
+- [x] `shelf_item_4` off the table
+- [x] `shelf_item_4` inside the room
+- [x] `shelf_item_4` out of arm reach (1.33 m)
+- [x] `sink_basin` fixed and untracked
+- [x] `sink_basin` off the table
+- [x] `sink_basin` inside the room
+- [x] `sink_basin` out of arm reach (1.08 m)
+- [x] `sink_faucet` fixed and untracked
+- [x] `sink_faucet` off the table
+- [x] `sink_faucet` inside the room
+- [x] `sink_faucet` out of arm reach (1.45 m)
+- [x] `side_baseboard` fixed and untracked
+- [x] `side_baseboard` off the table
+- [x] `side_baseboard` inside the room
+- [x] `side_baseboard` out of arm reach (1.66 m)
+- [x] `side_wainscot` fixed and untracked
+- [x] `side_wainscot` off the table
+- [x] `side_wainscot` inside the room
+- [x] `side_wainscot` out of arm reach (1.54 m)
+- [x] `side_chair_rail` fixed and untracked
+- [x] `side_chair_rail` off the table
+- [x] `side_chair_rail` inside the room
+- [x] `side_chair_rail` out of arm reach (1.54 m)
+- [x] `poster` fixed and untracked
+- [x] `poster` off the table
+- [x] `poster` inside the room
+- [x] `poster` out of arm reach (1.56 m)
+- [x] `poster_smile` fixed and untracked
+- [x] `poster_smile` off the table
+- [x] `poster_smile` inside the room
+- [x] `poster_smile` out of arm reach (1.61 m)
+- [x] `poster_tooth` fixed and untracked
+- [x] `poster_tooth` off the table
+- [x] `poster_tooth` inside the room
+- [x] `poster_tooth` out of arm reach (1.67 m)
+- [x] `window_glass` fixed and untracked
+- [x] `window_glass` off the table
+- [x] `window_glass` inside the room
+- [x] `window_glass` out of arm reach (1.69 m)
+- [x] `window_frame_top` fixed and untracked
+- [x] `window_frame_top` off the table
+- [x] `window_frame_top` inside the room
+- [x] `window_frame_top` out of arm reach (1.94 m)
+- [x] `window_frame_bottom` fixed and untracked
+- [x] `window_frame_bottom` off the table
+- [x] `window_frame_bottom` inside the room
+- [x] `window_frame_bottom` out of arm reach (1.65 m)
+- [x] `window_frame_left` fixed and untracked
+- [x] `window_frame_left` off the table
+- [x] `window_frame_left` inside the room
+- [x] `window_frame_left` out of arm reach (1.66 m)
+- [x] `window_frame_right` fixed and untracked
+- [x] `window_frame_right` off the table
+- [x] `window_frame_right` inside the room
+- [x] `window_frame_right` out of arm reach (2.04 m)
+- [x] `window_mullion_v` fixed and untracked
+- [x] `window_mullion_v` off the table
+- [x] `window_mullion_v` inside the room
+- [x] `window_mullion_v` out of arm reach (1.83 m)
+- [x] `window_mullion_h` fixed and untracked
+- [x] `window_mullion_h` off the table
+- [x] `window_mullion_h` inside the room
+- [x] `window_mullion_h` out of arm reach (1.78 m)
+- [x] `window_mullion_h2` fixed and untracked
+- [x] `window_mullion_h2` off the table
+- [x] `window_mullion_h2` inside the room
+- [x] `window_mullion_h2` out of arm reach (1.94 m)
+- [x] `window_sill` fixed and untracked
+- [x] `window_sill` off the table
+- [x] `window_sill` inside the room
+- [x] `window_sill` out of arm reach (1.57 m)
+- [x] `plant_tall_pot` fixed and untracked
+- [x] `plant_tall_pot` off the table
+- [x] `plant_tall_pot` inside the room
+- [x] `plant_tall_pot` out of arm reach (1.09 m)
+- [x] `plant_tall_pot_rim` fixed and untracked
+- [x] `plant_tall_pot_rim` off the table
+- [x] `plant_tall_pot_rim` inside the room
+- [x] `plant_tall_pot_rim` out of arm reach (1.06 m)
+- [x] `plant_tall_soil` fixed and untracked
+- [x] `plant_tall_soil` off the table
+- [x] `plant_tall_soil` inside the room
+- [x] `plant_tall_soil` out of arm reach (1.09 m)
+- [x] `plant_tall_stem` fixed and untracked
+- [x] `plant_tall_stem` off the table
+- [x] `plant_tall_stem` inside the room
+- [x] `plant_tall_stem` out of arm reach (1.14 m)
+- [x] `plant_tall_leaves_0` fixed and untracked
+- [x] `plant_tall_leaves_0` off the table
+- [x] `plant_tall_leaves_0` inside the room
+- [x] `plant_tall_leaves_0` out of arm reach (0.97 m)
+- [x] `plant_tall_leaves_1` fixed and untracked
+- [x] `plant_tall_leaves_1` off the table
+- [x] `plant_tall_leaves_1` inside the room
+- [x] `plant_tall_leaves_1` out of arm reach (0.98 m)
+- [x] `plant_tall_leaves_2` fixed and untracked
+- [x] `plant_tall_leaves_2` off the table
+- [x] `plant_tall_leaves_2` inside the room
+- [x] `plant_tall_leaves_2` out of arm reach (1.09 m)
+- [x] `plant_short_pot` fixed and untracked
+- [x] `plant_short_pot` off the table
+- [x] `plant_short_pot` inside the room
+- [x] `plant_short_pot` out of arm reach (1.10 m)
+- [x] `plant_short_pot_rim` fixed and untracked
+- [x] `plant_short_pot_rim` off the table
+- [x] `plant_short_pot_rim` inside the room
+- [x] `plant_short_pot_rim` out of arm reach (1.07 m)
+- [x] `plant_short_soil` fixed and untracked
+- [x] `plant_short_soil` off the table
+- [x] `plant_short_soil` inside the room
+- [x] `plant_short_soil` out of arm reach (1.10 m)
+- [x] `plant_short_stem` fixed and untracked
+- [x] `plant_short_stem` off the table
+- [x] `plant_short_stem` inside the room
+- [x] `plant_short_stem` out of arm reach (1.15 m)
+- [x] `plant_short_leaves_0` fixed and untracked
+- [x] `plant_short_leaves_0` off the table
+- [x] `plant_short_leaves_0` inside the room
+- [x] `plant_short_leaves_0` out of arm reach (1.01 m)
+- [x] `plant_short_leaves_1` fixed and untracked
+- [x] `plant_short_leaves_1` off the table
+- [x] `plant_short_leaves_1` inside the room
+- [x] `plant_short_leaves_1` out of arm reach (1.00 m)
+- [x] `plant_short_leaves_2` fixed and untracked
+- [x] `plant_short_leaves_2` off the table
+- [x] `plant_short_leaves_2` inside the room
+- [x] `plant_short_leaves_2` out of arm reach (1.06 m)
+- [x] `ceiling_light_mount` fixed and untracked
+- [x] `ceiling_light_mount` off the table
+- [x] `ceiling_light_mount` inside the room
+- [x] `ceiling_light_mount` out of arm reach (1.85 m)
+- [x] `ceiling_light_rod` fixed and untracked
+- [x] `ceiling_light_rod` off the table
+- [x] `ceiling_light_rod` inside the room
+- [x] `ceiling_light_rod` out of arm reach (1.25 m)
+- [x] `ceiling_light_collar` fixed and untracked
+- [x] `ceiling_light_collar` off the table
+- [x] `ceiling_light_collar` inside the room
+- [x] `ceiling_light_collar` out of arm reach (1.24 m)
+- [x] `ceiling_light_panel` fixed and untracked
+- [x] `ceiling_light_panel` off the table
+- [x] `ceiling_light_panel` inside the room
+- [x] `ceiling_light_panel` out of arm reach (1.17 m)
+- [x] `chair_rug` fixed and untracked
+- [x] `chair_rug` off the table
+- [x] `chair_rug` inside the room
+- [x] `chair_rug` out of arm reach (1.27 m)
+- [x] `chair_rug_border` fixed and untracked
+- [x] `chair_rug_border` off the table
+- [x] `chair_rug_border` inside the room
+- [x] `chair_rug_border` out of arm reach (1.34 m)
+- [x] `chair_base_plate` fixed and untracked
+- [x] `chair_base_plate` off the table
+- [x] `chair_base_plate` inside the room
+- [x] `chair_base_plate` out of arm reach (1.55 m)
+- [x] `chair_pedestal` fixed and untracked
+- [x] `chair_pedestal` off the table
+- [x] `chair_pedestal` inside the room
+- [x] `chair_pedestal` out of arm reach (1.57 m)
+- [x] `chair_seat` fixed and untracked
+- [x] `chair_seat` off the table
+- [x] `chair_seat` inside the room
+- [x] `chair_seat` out of arm reach (1.37 m)
+- [x] `chair_backrest` fixed and untracked
+- [x] `chair_backrest` off the table
+- [x] `chair_backrest` inside the room
+- [x] `chair_backrest` out of arm reach (1.83 m)
+- [x] `chair_headrest` fixed and untracked
+- [x] `chair_headrest` off the table
+- [x] `chair_headrest` inside the room
+- [x] `chair_headrest` out of arm reach (2.03 m)
+- [x] `chair_footrest` fixed and untracked
+- [x] `chair_footrest` off the table
+- [x] `chair_footrest` inside the room
+- [x] `chair_footrest` out of arm reach (1.07 m)
+- [x] `chair_armrest_l` fixed and untracked
+- [x] `chair_armrest_l` off the table
+- [x] `chair_armrest_l` inside the room
+- [x] `chair_armrest_l` out of arm reach (1.45 m)
+- [x] `chair_arm_post_l` fixed and untracked
+- [x] `chair_arm_post_l` off the table
+- [x] `chair_arm_post_l` inside the room
+- [x] `chair_arm_post_l` out of arm reach (1.73 m)
+- [x] `chair_armrest_r` fixed and untracked
+- [x] `chair_armrest_r` off the table
+- [x] `chair_armrest_r` inside the room
+- [x] `chair_armrest_r` out of arm reach (1.56 m)
+- [x] `chair_arm_post_r` fixed and untracked
+- [x] `chair_arm_post_r` off the table
+- [x] `chair_arm_post_r` inside the room
+- [x] `chair_arm_post_r` out of arm reach (1.82 m)
+- [x] no new prop blocks `top-cam`'s view of the jaw
+- [x] no new prop blocks `scene-cam`'s view of the jaw
+- [x] no new prop blocks `front-cam`'s view of the jaw
+
+Previews: `preview_room.png`, `preview_room_2.png`, `preview_plan.png`, `preview_scenecam.png`, `preview_frontcam.png`
