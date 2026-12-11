@@ -940,6 +940,7 @@ class SimJamTest(Generic, EasyResource):
         pre = await self.test_floss_pick()
         if not pre["passed"]:
             return {"passed": False, "summary": f"could not pick up the floss: {pre['summary']}", "metrics": pre["metrics"]}
+        self.yaws = {"left": 0.0, "right": 0.0}   # the pick grips with the jaws along world x: turn from there gradually
         fp = await self.truth("floss")             # rod height in the pads (it slides a few mm when lifted)
         self.rod_off = 0.0
         self.rod_off = float(np.mean([p[2] for p in self.held.values()]) - fp["position"][2])
@@ -978,7 +979,7 @@ class SimJamTest(Generic, EasyResource):
             self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
             if i == 0 or a == 25:     # long carry: small steps so the pads keep their spacing on the rod
-                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=14 if i == 0 else 3)
+                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=20 if i == 0 else 3)
             await self.move_both(above, steps=1)
             if not all((await self.holding()).values()):
                 log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
