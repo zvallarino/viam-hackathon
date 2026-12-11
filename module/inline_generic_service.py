@@ -195,6 +195,7 @@ class GenericService(Generic, EasyResource):
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
         self = super().new(config, dependencies)
         self.last = {"passed": None, "summary": "no run yet", "metrics": {}}
+        self.task_log = {}
         self.reconfigure(config, dependencies)
         return self
 
@@ -1043,6 +1044,8 @@ class GenericService(Generic, EasyResource):
             r["metrics"]["run_time_s"] = round(time.monotonic() - t0, 1)
             r["task"] = name
             self.job["result"] = r
+            self.task_log[name] = {"passed": r["passed"], "summary": r["summary"], "run_time_s": r["metrics"]["run_time_s"],
+                                   "finished": time.strftime("%H:%M:%S")}
             return r
         self.job = {"name": name, "result": None, "progress": "starting"}
         self.job["task"] = asyncio.create_task(go())
@@ -1132,6 +1135,14 @@ class GenericService(Generic, EasyResource):
             return self.last
         if cmd == "task":     # dental tasks 6-8 run in the background: {"command":"task","name":"crowns|gold|brush"}
             return await self.start_task(command.get("name"))
+        if cmd == "tasks":    # every test and task, how to start it, and the last finished result of each task
+            log = getattr(self, "task_log", {})
+            return {"tests (each runs on its own; 'run' runs all 7 in order)": {
+                        n: {"command": {"command": "test", "name": n}} for n in self.TESTS},
+                    "tasks (background jobs: start, then poll 'job'; 'stop' cancels)": {
+                        n: {"command": {"command": "task", "name": n}, "last": log.get(n, "not run since the module started")}
+                        for n in self.TASKS},
+                    "running": (self.job["name"] if getattr(self, "job", None) and not self.job["task"].done() else None)}
         if cmd == "stop":     # cancel a running task
             j = getattr(self, "job", None)
             if j and not j["task"].done():
@@ -1161,4 +1172,4 @@ class GenericService(Generic, EasyResource):
                 if k != "command" and k in g:
                     g[k] = v
             return {k: g[k] for k in command if k in g}
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status (also test, task, job, probe).")
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status (also tasks, test, task, job, stop, probe).")
