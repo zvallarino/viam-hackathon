@@ -815,8 +815,12 @@ class SimJamTest(Generic, EasyResource):
             # the brush slides in the pads (as the floss rod does): measure where it really is once per tooth and
             # correct (a stand-in for contact sensing; see QC.md round 6)
             c, tip = tip_of(await self.truth("brush"))
-            self.brush_off -= float(c[2]) - hi
-            corr["out"] -= tip - BRUSH_GAP
+            dz, dout = float(c[2]) - hi, tip - BRUSH_GAP
+            if abs(dz) > 0.01 or abs(dout) > 0.01:          # more than a slip: the brush is no longer held right
+                log[n] = {"passed": False, "brush_lost": True, "brush_z": round(float(c[2]), 4), "tip_mm": round(1000 * tip, 1)}
+                raise RuntimeError(f"brush lost at tooth {n}")
+            self.brush_off -= dz
+            corr["out"] -= dout
             await self.move_both({side: at(0.0, hi)}, steps=1)
             rec = {"tip_mm": [], "z": [], "bottom_min": 9.0}
             for z in (lo, hi, lo, hi):
@@ -847,13 +851,18 @@ class SimJamTest(Generic, EasyResource):
             await g.grab()
             await asyncio.sleep(0.6)
             await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=4)
-            await self.brush_side(side, teeth, arch, log)
+            try:
+                await self.brush_side(side, teeth, arch, log)
+            except Exception as e:  # noqa: BLE001
+                log["error_" + side] = repr(e)
+                break
             await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=3)   # brush back on its tray spot
             await self.move_both({side: (p[0], p[1], gz + 0.003, 0.0)}, steps=4)
             await g.open()
             await asyncio.sleep(0.5)
             await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
             await self.move_both({side: HOME_PAD[side]}, steps=2)
+        await self.move_both({s: HOME_PAD[s] for s in (getattr(self, "pads", None) or {})}, steps=2)
         done = [n for n in ARCH if log.get(n, {}).get("passed")]
         return {"passed": len(done) == 16, "summary": f"brushed {len(done)}/16 teeth (tip on the outer face, stroke "
                 f"up and down, brush bottom never below the gum at z {GUM_TOP})", "metrics": {"teeth": log}}
