@@ -14,7 +14,17 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 ## 2026-12-11 · Round 8: env applied, final code, QC sweep (16:05)
 - **Applied to Den-Bot:** the polished sim-world props (Round 7) + `floss_rest_mid_l/r` (0.64, ±0.10, top 0.773) + new `front-cam`. Part restarted (sandbox survived this time).
 - **code-1** pinned to `b9113a9` (inline rev 38). **No task can run forever:** every background task is wrapped in `asyncio.wait_for(..., TASK_TIMEOUT_S=240)`; a timeout reports `passed:false, "timed out"`. `run` is synchronous and takes ~55 s.
-- **Results after the env change:** see the table below (filled from the live runs).
+- **Results after the env change (live, 16:07–16:14, new sandbox 38d45f3d):**
+
+| Command | Result | Time |
+|---|---|---|
+| `run` (judge: 7 tests) | **PASS 7/7** (count 16, gaps worst 0.43 mm, colors cavity [24] minor [20,29], floss_pick 48.8 mm, floss_x/y/z ~50 mm) | 57 s |
+| `task crowns` | **PASS** (0.4 / 0.3 mm, seated, 0° tilt) | 41 s |
+| `task gold` | **PASS** (black tooth on tray, gold 0.05 mm from slot) | 39 s |
+| `task brush` (teeth 23–26) | **PASS 4/4** (bottom ≥ 0.7816, strokes 8–10.5 mm, 1 re-grip) | 76 s |
+| `task floss_gaps` | **EXPERIMENTAL – FAIL** (hand-off reached the mid rests, rod lost on the leg to the front teeth); ended cleanly | 25 s |
+
+- Registry module **0.0.9** built (linux/amd64 + darwin/arm64) from a clean `git archive` of b9113a9; Den-Bot pins 0.0.9; `simjam-test` answers `tasks` with floss_gaps marked experimental.
 
 ## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (APPLIED 16:05 to Den-Bot, together with the two floss mid rests)
 **Changed (config only, in `env_polish/den-bot.polished.json`)**
