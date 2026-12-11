@@ -273,8 +273,6 @@ def main():
     (ROOT / "scenes").mkdir(exist_ok=True)
     (ROOT / "scenes" / "lower_jaw.props.json").write_text(json.dumps(jaw, indent=2) + "\n", encoding="utf-8")
     write_svg(ROOT / "scenes" / "lower_jaw_preview.svg", gum, footprints)
-    cfg = build_config(jaw, args.center)
-    (ROOT / "machine-configs" / "den-bot.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 
     xs = [p[0] for f in footprints for p in f[3]]
     ys = [p[1] for f in footprints for p in f[3]]
@@ -284,7 +282,7 @@ def main():
     for num, kind, status, _c, _col in footprints:
         if status != "healthy":
             print(f"  tooth_{num} ({kind.replace('_', ' ')}): {status}")
-    print("wrote scenes/lower_jaw.props.json, scenes/lower_jaw_preview.svg, machine-configs/den-bot.json")
+    print("wrote scenes/lower_jaw.props.json, scenes/lower_jaw_preview.svg (machine config: run gen_scene.py)")
 
 
 if __name__ == "__main__":
