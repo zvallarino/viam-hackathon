@@ -949,15 +949,53 @@ class SimJamTest(Generic, EasyResource):
         tops = [t for n, t in self.arch_cache.items() if n in (23, 24, 25, 26)]
         legs = [("mid rests", FLOSS_MID_X, 0.0, FLOSS_REST_TOP),
                 ("front teeth", float(np.mean([t["c"][0] for t in tops])), 0.0, max(t["top"] for t in tops))]
-        for name, cx, cy, rest_top in legs:
+        for i, (name, cx, cy, rest_top) in enumerate(legs):
             up = rest_top + 0.03
             await self.move_both({"left": (cx, cy + FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0]),
-                                  "right": (cx, cy - FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0])}, steps=2)
+                                  "right": (cx, cy - FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0])}, steps=2 if i == 0 else 1)
             if not all((await self.holding()).values()):
                 log["carry"] = {"passed": False, "lost_rod_on_way_to": name, "hold_detail": self.hold_detail}
+                try:
+                    log["recovery"] = await self.floss_recover()
+                except Exception as e:  # noqa: BLE001
+                    log["recovery"] = {"recovered": False, "error": repr(e)}
                 return False
             await self.floss_regrip_on(cx, cy, rest_top)
         return True
+
+    async def floss_recover(self):
+        """Dropped rod: find where it lies, pick it up at both ends and put it back on the hand-off rests."""
+        self.progress("rod dropped: picking it up again")
+        await asyncio.gather(*(g.open() for g in self.grippers.values()))
+        await self.move_both({k: (p[0], p[1], p[2] + 0.04) for k, p in self.pads.items()}, steps=1)
+        fp = await self.truth("floss")
+        w, x, y, z = fp["orientation_wxyz"]
+        ry = np.array([2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)])
+        c = np.array(fp["position"])
+        if abs(ry[2]) > 0.25 or c[2] < 0.74 or c[2] > 0.86:
+            return {"recovered": False, "why": "rod not lying level within reach", "rod": [round(v, 3) for v in c]}
+        h = np.array([ry[0], ry[1], 0.0]); h /= np.linalg.norm(h)
+        if h[1] < 0: h = -h                       # h points to the left (+y) end
+        L, R = c + FLOSS_GRASP_Y * h, c - FLOSS_GRASP_Y * h
+        rod = [float(-h[0]), float(-h[1]), 0.0]
+        at = lambda dz: {"left": (float(L[0]), float(L[1]), float(c[2]) + dz, 0.0, rod),
+                         "right": (float(R[0]), float(R[1]), float(c[2]) + dz, 0.0, rod)}
+        await self.move_both(at(0.04), steps=2)
+        await self.move_both(at(0.0), steps=1)
+        await asyncio.gather(*(g.grab() for g in self.grippers.values()))
+        await asyncio.sleep(0.5)
+        await self.move_both(at(0.03), steps=1)
+        self.rod_off = 0.0
+        up = FLOSS_REST_TOP + 0.03
+        await self.move_both({"left": (FLOSS_MID_X, FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0]),
+                              "right": (FLOSS_MID_X, -FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0])}, steps=2)
+        await self.floss_regrip_on(FLOSS_MID_X, 0.0, FLOSS_REST_TOP)
+        await asyncio.gather(*(g.open() for g in self.grippers.values()))
+        await self.move_both({k: (p[0], p[1], p[2] + 0.05) for k, p in self.pads.items()}, steps=1)
+        fp = await self.truth("floss")
+        p = fp["position"]
+        ok = abs(p[0] - FLOSS_MID_X) < 0.015 and abs(p[1]) < 0.03 and abs(p[2] - (FLOSS_REST_TOP + FLOSS_T / 2)) < 0.006
+        return {"recovered": bool(ok), "rod_back_at": [round(v, 4) for v in p], "picked_up_from": [round(float(v), 3) for v in c]}
 
     def rod_check(self, fp, gp, u, top):
         """Grade one floss position from the world: rod axis offset from the gap centre line, height at the gap,
@@ -1073,11 +1111,12 @@ class SimJamTest(Generic, EasyResource):
             ok &= r["passed"]
             log[f"{a}-{b}"] = r
         await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
-        good = sum(r["passed"] for k, r in log.items() if k != "carry")
+        good = sum(r.get("passed", False) for k, r in log.items() if k not in ("carry", "recovery"))
         low = min((r["lowest_over_gum"] for r in log.values() if "lowest_over_gum" in r), default=None)
         n_gaps = len(FLOSS_TEETH) - 1
         return {"passed": ok and good == n_gaps, "summary": f"flossed {good}/{n_gaps} gaps; rod never below z {low} "
-                f"(gum top {GUM_TOP})", "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
+                f"(gum top {GUM_TOP})" + (f"; rod dropped on the carry, picked up and put back on the rests: "
+                f"{log['recovery'].get('recovered')}" if "recovery" in log else ""), "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
                                                      round(1000 * self.rod_off, 1), "gaps": log}}
 
     TASKS = {"crowns": "task_crowns", "gold": "task_gold", "brush": "task_brush", "floss_gaps": "task_floss_gaps"}
