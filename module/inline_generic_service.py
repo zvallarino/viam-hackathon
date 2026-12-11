@@ -938,18 +938,20 @@ class GenericService(Generic, EasyResource):
                 for s, d in sides.items()}
 
     async def floss_regrip_on(self, cx, cy, rest_top):
-        """Lower the level rod (along y) onto a support at rest_top, let go, grip it again at its new height, lift."""
+        """Lower the rod onto a support, let go, then grip it again exactly where it lies (same grasp as the first
+        pick from the tray: default tool orientation, pads at the rod's measured centre +-FLOSS_GRASP_Y), lift."""
         rod_z = rest_top + FLOSS_T / 2
-        both = lambda z: {"left": (cx, cy + FLOSS_GRASP_Y, z, 0.0, [0.0, -1.0, 0.0]),
-                          "right": (cx, cy - FLOSS_GRASP_Y, z, 0.0, [0.0, -1.0, 0.0])}
-        await self.move_both(both(rod_z + 0.004 + self.rod_off), steps=2)   # set it down from ~4 mm
+        await self.move_both({"left": (cx, cy + FLOSS_GRASP_Y, rod_z + 0.003 + self.rod_off),
+                              "right": (cx, cy - FLOSS_GRASP_Y, rod_z + 0.003 + self.rod_off)}, steps=2)
         await asyncio.gather(*(g.open() for g in self.grippers.values()))
         await asyncio.sleep(0.4)
-        await self.move_both(both(rod_z), steps=1)
+        f = (await self.truth("floss"))["position"]
+        grasp = {"left": (f[0], f[1] + FLOSS_GRASP_Y, f[2]), "right": (f[0], f[1] - FLOSS_GRASP_Y, f[2])}
+        await self.move_both(grasp, steps=2)
         await asyncio.gather(*(g.grab() for g in self.grippers.values()))
         await asyncio.sleep(0.5)
         self.rod_off = 0.0
-        await self.move_both(both(rod_z + 0.03), steps=1)
+        await self.move_both({k: (p[0], p[1], p[2] + 0.03) for k, p in grasp.items()}, steps=1)
 
     async def floss_handoff_carry(self, log):
         """Tray -> hand-off rests at x FLOSS_MID_X (16.5 cm) -> front tooth tops (10 cm), re-gripping at each, so no leg
@@ -959,8 +961,8 @@ class GenericService(Generic, EasyResource):
                 ("front teeth", float(np.mean([t["c"][0] for t in tops])), 0.0, max(t["top"] for t in tops))]
         for i, (name, cx, cy, rest_top) in enumerate(legs):
             up = rest_top + 0.03
-            await self.move_both({"left": (cx, cy + FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0]),
-                                  "right": (cx, cy - FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0])}, steps=2 if i == 0 else 1)
+            await self.move_both({"left": (cx, cy + FLOSS_GRASP_Y, up), "right": (cx, cy - FLOSS_GRASP_Y, up)},
+                                 steps=2 if i == 0 else 1)
             if not all((await self.holding()).values()):
                 log["carry"] = {"passed": False, "lost_rod_on_way_to": name, "hold_detail": self.hold_detail}
                 try:
