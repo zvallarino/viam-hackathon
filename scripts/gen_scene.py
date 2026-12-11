@@ -161,6 +161,15 @@ def main():
     }
     out = ROOT / "machine-configs" / "den-bot.json"
     out.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    # submission form: the registry module hackathons:dentist-bot instead of the inline module (same code)
+    sub = json.loads(json.dumps(cfg))
+    sub["modules"] = [sub["modules"][0], {"type": "registry", "name": "hackathons_dentist-bot",
+                                          "module_id": "hackathons:dentist-bot", "version": "latest"}]
+    sub["services"] = [sub["services"][0], {"name": "simjam-test", "api": "rdk:service:generic",
+                                            "model": "hackathons:dentist-bot:simjam-test",
+                                            "attributes": {"world": "sim-world", "camera": "top-cam",
+                                                           "color_camera": "scene-cam"}}]
+    (ROOT / "machine-configs" / "isaac.json").write_text(json.dumps(sub, indent=2) + "\n", encoding="utf-8")
     names = [p["name"] for p in props]
     print(f"{len(props)} props ({sum(n.startswith('tooth_') for n in names)} teeth, "
           f"{sum(not p['fixed'] for p in props)} movable tools); "

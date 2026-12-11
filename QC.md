@@ -11,6 +11,34 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
+## 2026-12-11 · Round 5: template module form (`hackathons:dentist-bot`)
+**Changed**
+- The repo now has the `viam-devrel/simjam-module-template` layout: `meta.json`, `build.sh`, `setup.sh`, `requirements.txt`, `src/main.py`, `src/models/simjam_test.py`, `scripts/rename.py` and `LICENSE` (Apache-2.0).
+- `src/models/simjam_test.py` is `module/dentist.py` (the live inline code) ported to the template:
+  - class `SimJamTest`, model `hackathons:dentist-bot:simjam-test`, with `reconfigure()`
+  - `reset` / `run` / `status` per the template contract (`run` adds `run_time_s`)
+  - Pillow and numpy come from `requirements.txt`, so the runtime `uv pip install` hack is gone in this form
+- **`run` is shorter.** In `run`, X/Y/Z are chained on the grip from `floss_pick`; if the hold was lost, they reset and re-pick. Run on their own (`test`), they still reset and re-pick first. Reason: the old `run` took ~2 min, longer than a DoCommand call waits, and judges call `run` directly.
+- `meta.json` visibility is **private** until submission. Switch it to `public` before `viam module update` at submit time.
+- `gen_scene.py` also writes `machine-configs/isaac.json`: the submission config, with the registry module and the `simjam-test` service instead of the inline `code-1`.
+
+**Verified locally** (Python 3.12, viam-sdk 0.86.1): importing via `main.py` registers the model; `validate_config` returns the 7 dependencies; `new`, `status` and unknown-command behave as the template expects; the PNG decoder matches Pillow bit for bit; the JPEG path works; IK reaches the floss grasp (0.0003 mm) and FK reproduces the home pose.
+
+**Not yet verified:**
+- the Linux PyInstaller build
+- the chained `run` on the live machine
+
+Both need the module registered and cloud-built: `viam module create` then `viam module build start`.
+
+---
+
+## TODO (owed)
+- **Single source for scene values.** The jaw centre, scale, gum height, tooth sizes, expected conditions and camera poses are written twice: in `scripts/gen_scene.py` and as constants in `module/dentist.py` (`CAM_POS`, `GUM_TOP`, `TOOTH_DIMS`, `EXPECTED`, `SCENE_POS`/`SCENE_TGT`, the detection window, the numbering's y = 0 / +x assumption). Moving, rotating or rescaling the jaw needs a hand edit in both, and they can drift apart.
+  - Plan (~15 min): `gen_scene.py` writes these values into the `simjam-test` / `code-1` service attributes; the module reads them in `new()`.
+  - Until then, any jaw change means updating those constants by hand and rerunning `{"command":"run"}`.
+
+---
+
 ## 2026-12-11 · Round 4: test abilities (TASKS.md tests 1–4)
 **Decisions**
 - **Where the code runs:** in an inline Python module on Den-Bot (service `code-1`). The source is mirrored in `module/dentist.py`. Creating an API key for a local client needed approval, and the inline module needs no key. It will move to the template module for release.

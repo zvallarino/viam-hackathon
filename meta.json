@@ -1,0 +1,27 @@
+{
+  "$schema": "https://dl.viam.dev/module.schema.json",
+  "module_id": "hackathons:dentist-bot",
+  "visibility": "private",
+  "url": "https://github.com/zvallarino/viam-hackathon",
+  "description": "Dentist robot in Isaac Sim: a camera finds, measures and grades 16 teeth, and two UR5e arms pick up and move a floss rod together.",
+  "markdown_link": "README.md",
+  "models": [
+    {
+      "api": "rdk:service:generic",
+      "model": "hackathons:dentist-bot:simjam-test",
+      "markdown_link": "README.md",
+      "short_description": "Resets the dentist scene and runs the 7 tooth and floss tests."
+    }
+  ],
+  "entrypoint": "dist/main",
+  "first_run": "",
+  "build": {
+    "build": "./build.sh",
+    "setup": "./setup.sh",
+    "path": "dist/archive.tar.gz",
+    "arch": [
+      "linux/amd64",
+      "darwin/arm64"
+    ]
+  }
+}
