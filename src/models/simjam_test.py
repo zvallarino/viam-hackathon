@@ -144,6 +144,32 @@ CAVITY_DROP = 0.25
 HOLD_VERT_MM = 10.0       # rod may slide this far down/up the finger pads and still count as held
 HOLD_SIDE_MM = 15.0
 MINOR_DROP = 0.025
+# one-arm tasks 6-8 (scene values from scripts/gen_scene.py)
+ARCH = list(range(17, 33))           # arch order, patient's left molar to right molar
+TRAY_X, TRAY_TOP = 0.76, 0.758      # tool tray centre x, top surface z
+PAD_HALF = 0.011                     # half the finger-pad height: pad centre this far above anything below it
+SAFE_Z = 0.90                        # pad height for travel
+CROWN_H, GOLD_H = 0.026, 0.027       # crown and gold-tooth heights
+OLD_TOOTH_SPOT = (0.805, 0.19)       # free tray spot (front row, past the floss rod) for the removed black tooth
+BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
+BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
+GUM_CLEAR = 0.006                    # brush bottom never closer to the gum top than this (gum reaches 6 mm past the faces)
+BRUSH_TEETH = {"left": [24, 23], "right": [25, 26]}   # front teeth only (user's call, for time); arms swap via the tray
+BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this far down the pads
+HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
+READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
+# task 9: floss every gap (rod held by both arms)
+TASK_NOTES = {"floss_gaps": "experimental, does not pass yet: the rod slips out of the pads on the 40 cm carry to the jaw (QC.md round 6)"}
+FLOSS_TEETH = [20, 21, 22]           # two side gaps, 21-22 then 20-21 (user's call, for time), left arm outer
+FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
+FLOSS_SLOPE = 0.0                    # level rod (user's call); the inner end stays inside the U, short of the far teeth
+FLOSS_OUT = 0.17                     # outer pad this far outside the gap; inner pad 0.09 in, rod end 0.11 in (inside the U, clear of the far teeth)
+FLOSS_APPROACH = 0.035               # enter each gap from this far above
+FLOSS_SAFE_Z = 0.87                  # gap-to-side travel / turn-over height
+FLOSS_SAW = 0.008                    # saw stroke along the rod, each way
+FLOSS_MIN_ABOVE_GUM = 0.007          # rod centre at the gap never lower than gum top + this
+FLOSS_SIDE_MM = 1.5                  # rod must pass within this of the gap centre line
+GUM_WIDE = 0.018                     # gum reaches this far either side of a gap centre, cheek to tongue
 
 
 def quat_tilt_deg(q):
@@ -163,6 +189,7 @@ class SimJamTest(Generic, EasyResource):
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
         self = super().new(config, dependencies)
         self.last = {"passed": None, "summary": "no run yet", "metrics": {}}
+        self.task_log = {}
         self.reconfigure(config, dependencies)
         return self
 
@@ -501,29 +528,56 @@ class SimJamTest(Generic, EasyResource):
         q = q0 + (q - q0 + np.pi) % (2 * np.pi) - np.pi          # shortest way round from the current joints
         return q, ep, er
 
-    def arm_target(self, side, x, y, z):
-        """Finger-pad point in world metres -> flange position + rotation in that arm's base frame (tool pointing down)."""
+    def arm_target(self, side, x, y, z, yaw=None, q_now=None, rod=None):
+        """Finger-pad point in world metres -> flange position + rotation in that arm's base frame (tool pointing down).
+        yaw: direction (rad, world) the jaws close along; None = the floss grip (across world y). The jaws are
+        symmetric, so of yaw and yaw + pi the one nearer the current wrist (q_now) is used."""
         bx, by, bz = ARM_BASE[side]
         p = np.array([x - bx, y - by, z - bz + TCP_MM / 1000])
-        sgn = -1.0 if side == "left" else 1.0
-        xa = np.array([0, sgn, 0]) if GRIP_ACROSS else np.array([sgn, 0, 0])
         za = np.array([0, 0, -1.0])
-        return p, np.stack([xa, np.cross(za, xa), za], axis=1)
+        if yaw is None:
+            sgn = -1.0 if side == "left" else 1.0
+            xa = np.array([0, sgn, 0]) if GRIP_ACROSS else np.array([sgn, 0, 0])
+            return p, np.stack([xa, np.cross(za, xa), za], axis=1)
+        ya = np.array([math.cos(yaw), math.sin(yaw), 0.0])     # tool y = closing axis (see QC.md round 6)
+        if q_now is not None and float(self.fk_frames(q_now)[-1][:3, 1] @ ya) < 0:
+            ya = -ya
+        xa = np.cross(ya, za)
+        if rod is not None:                    # pitch the tool about the jaw axis so the pads lie along a tilted rod
+            r = np.array(rod, dtype=float)
+            r = r - (r @ ya) * ya
+            r /= np.linalg.norm(r)
+            xa = r if r @ xa >= 0 else -r
+            za = np.cross(xa, ya)
+        return p, np.stack([xa, ya, za], axis=1)
 
     async def move_both(self, targets, steps=1):
-        """targets: {side: (x, y, z)} world metres of the finger pads. Both arms start together; with steps > 1 the
-        straight line from the last target is split so the two arms stay in step while sharing the rod."""
+        """targets: {side: (x, y, z)} or {side: (x, y, z, yaw)} world metres of the finger pads (yaw: see arm_target).
+        Both arms start together; with steps > 1 the straight line (and the turn) from the last target is split so
+        the two arms stay in step while sharing the rod."""
         from viam.proto.component.arm import JointPositions
         start = getattr(self, "pads", None) or {}
+        yaws = getattr(self, "yaws", None) or {}
+        rods = getattr(self, "rods", None) or {}
         qs = {s: np.radians(list((await self.arms[s].get_joint_positions()).values)) for s in targets}
         t0 = time.monotonic()
         starts = {}
         for k in range(1, steps + 1):
             plan = {}
-            for s, xyz in targets.items():
-                a = np.array(start.get(s, xyz), dtype=float)
+            for s, tgt in targets.items():
+                xyz, yaw = tgt[:3], (tgt[3] if len(tgt) > 3 else None)
+                rod = tgt[4] if len(tgt) > 4 else None
+                if rod is not None:                               # blend the rod direction from the last one
+                    r0 = np.array(rods.get(s) if rods.get(s) is not None else rod, dtype=float)
+                    rod = r0 + (np.array(rod) - r0) * k / steps
+                a = np.array(start.get(s, xyz), dtype=float)[:3]
                 pt = a + (np.array(xyz) - a) * k / steps
-                p, R = self.arm_target(s, *pt)
+                if yaw is not None and yaws.get(s) is not None:   # turn the shorter way (jaw axis is a line: mod pi)
+                    d = (yaw - yaws[s] + math.pi / 2) % math.pi - math.pi / 2
+                    yaw_k = yaws[s] + d * k / steps
+                else:
+                    yaw_k = yaw
+                p, R = self.arm_target(s, *pt, yaw=yaw_k, q_now=qs[s], rod=rod)
                 q, ep, er = self.ik(p, R, qs[s])
                 if ep > 1e-3 or er > 1e-2:
                     raise RuntimeError(f"IK failed for {s}-arm at {np.round(pt, 3).tolist()}: {ep * 1000:.1f} mm off")
@@ -533,7 +587,9 @@ class SimJamTest(Generic, EasyResource):
                 starts.setdefault(s, time.monotonic() - t0)
                 await self.arms[s].move_to_joint_positions(JointPositions(values=[float(v) for v in np.degrees(q)]))
             await asyncio.gather(*(go(s, q) for s, q in plan.items()))
-        self.pads = {**start, **{s: list(v) for s, v in targets.items()}}
+        self.pads = {**start, **{s: list(v)[:3] for s, v in targets.items()}}
+        self.yaws = {**yaws, **{s: (v[3] if len(v) > 3 else None) for s, v in targets.items()}}
+        self.rods = {**rods, **{s: (list(v[4]) if len(v) > 4 else None) for s, v in targets.items()}}
         return max(starts.values()) - min(starts.values())
 
     async def holding(self):
@@ -642,6 +698,378 @@ class SimJamTest(Generic, EasyResource):
                 "metrics": {"moved_mm": round(moved, 2), "drift_mm": round(drift, 2), "start_skew_s": round(skew, 3),
                             "return_err_mm": round(back, 2), "holding": hold, "hold_detail": self.hold_detail}}
 
+    # ------------------------------------------------------------------ one-arm tools: tasks 6-8 (TASKS.md)
+    # Tooth positions, tops, arch direction and outer faces come from top-cam (detect_teeth). Tray items lie at known
+    # setup spots (read from the world like the floss rod); the graders use get_prop_pose.
+    async def arch(self):
+        """Per tooth number: centre, top z, tangent angle (along the arch), outward normal and outer-face distance."""
+        blobs, _ = await self.detect_teeth()
+        by = {b["num"]: b for b in blobs if "num" in b}
+        order = [n for n in ARCH if n in by]
+        cen = np.mean([[by[n]["cx"], by[n]["cy"]] for n in order], axis=0)
+        out = {}
+        for i, n in enumerate(order):
+            a, b = by[order[max(i - 1, 0)]], by[order[min(i + 1, len(order) - 1)]]
+            t = np.array([b["cx"] - a["cx"], b["cy"] - a["cy"]])
+            t /= np.linalg.norm(t)
+            c = np.array([by[n]["cx"], by[n]["cy"]])
+            nrm = np.array([t[1], -t[0]])
+            if nrm @ (c - cen) < 0:
+                nrm = -nrm
+            face = float(np.max((by[n]["pts"] - c) @ nrm))
+            out[n] = {"c": c, "top": by[n]["top"], "tan": math.atan2(t[1], t[0]), "n": nrm,
+                      "n_ang": math.atan2(nrm[1], nrm[0]), "face": face}
+        return out
+
+    async def carry(self, side, frm, to, settle=0.6):
+        """One arm: pick at frm = (x, y, pad_z, yaw) and set down at to = (x, y, pad_z, yaw), travelling at SAFE_Z."""
+        g = self.grippers[side]
+        await g.open()
+        await self.ready(side)
+        fx, fy, fz, fyaw = frm
+        tx, ty, tz, tyaw = to
+        await self.move_both({side: (fx, fy, SAFE_Z, fyaw)}, steps=2)
+        await self.move_both({side: (fx, fy, fz, fyaw)}, steps=4)
+        await g.grab()
+        await asyncio.sleep(settle)
+        await self.move_both({side: (fx, fy, SAFE_Z, fyaw)}, steps=4)
+        await self.move_both({side: (tx, ty, SAFE_Z, tyaw)}, steps=3)
+        await self.move_both({side: (tx, ty, tz, tyaw)}, steps=4)
+        await g.open()
+        await asyncio.sleep(settle)
+        await self.move_both({side: (tx, ty, SAFE_Z, tyaw)}, steps=2)
+
+    async def ready(self, side):
+        """From home, go over the tray first: straight from home to the jaw the IK can pick a shoulder-back solution
+        that jams (seen on the gold task); from over the tray it stays on the good branch."""
+        if not (getattr(self, "pads", None) or {}).get(side):
+            await self.move_both({side: READY_PAD[side]}, steps=1)
+
+    async def tray_grip(self, prop):
+        """Pad height for gripping a tray item: its centre, but keep the finger tips off the tray."""
+        p = (await self.truth(prop))["position"]
+        return p, max(p[2], TRAY_TOP + PAD_HALF + 0.003)
+
+    @staticmethod
+    def upright_deg(q):
+        w, x, y, z = q
+        return math.degrees(math.acos(min(1.0, abs(1 - 2 * (x * x + y * y)))))   # tilt of the prop's local z
+
+    async def task_crowns(self):
+        """Task 8: a white crown onto each grey tooth (20 with the left arm, 29 with the right)."""
+        arch = await self.arch()
+        res, ok = {}, True
+        for crown, n, side in (("crown_1", 20, "left"), ("crown_2", 29, "right")):
+            p, gz = await self.tray_grip(crown)
+            t = arch[n]
+            ctr = t["top"] + CROWN_H / 2 + 0.002                  # drop the crown 2 mm onto the tooth top
+            await self.carry(side, (p[0], p[1], gz, 0.0), (t["c"][0], t["c"][1], ctr + (gz - p[2]), t["tan"]))
+            await self.move_both({side: HOME_PAD[side]}, steps=2)
+            await asyncio.sleep(0.5)
+            cp, tp = await self.truth(crown), await self.truth(f"tooth_{n}")
+            off = 1000 * math.hypot(cp["position"][0] - tp["position"][0], cp["position"][1] - tp["position"][1])
+            seat = 1000 * (cp["position"][2] - CROWN_H / 2 - (tp["position"][2] + TOOTH_DIMS[KIND[n]][2] / 2))
+            tilt = self.upright_deg(cp["orientation_wxyz"])
+            good = off <= 3 and abs(seat) <= 3 and tilt <= 10
+            ok &= good
+            res[n] = {"crown": crown, "centre_off_mm": round(off, 1), "seat_mm": round(seat, 1),
+                      "tilt_deg": round(tilt, 1), "passed": good}
+        return {"passed": ok, "summary": "crowns: " + ", ".join(f"tooth {n} off {r['centre_off_mm']} mm "
+                                                                 f"seat {r['seat_mm']} mm" for n, r in res.items()),
+                "metrics": res}
+
+    async def task_gold(self):
+        """Task 7: take the black tooth (24) out to the tray, set the gold tooth in its slot (left arm)."""
+        arch = await self.arch()
+        t = arch[24]
+        slot = (float(t["c"][0]), float(t["c"][1]))
+        side = "left"
+        grip_z = max(t["top"] - 0.010, GUM_TOP + PAD_HALF + 0.003)
+        old = (await self.truth("tooth_24"))["position"]
+        await self.carry(side, (slot[0], slot[1], grip_z, t["n_ang"]),
+                         (OLD_TOOTH_SPOT[0], OLD_TOOTH_SPOT[1], TRAY_TOP + (grip_z - old[2]) + GOLD_H / 2 + 0.003,
+                          t["n_ang"]))
+        p, gz = await self.tray_grip("gold_tooth")      # gold lies with its depth along world y: close along y
+        await self.carry(side, (p[0], p[1], gz, math.pi / 2),
+                         (slot[0], slot[1], GUM_TOP + GOLD_H / 2 + 0.002 + (gz - p[2]), t["n_ang"]))
+        await self.move_both({side: HOME_PAD[side]}, steps=2)
+        await asyncio.sleep(0.5)
+        gp, op = await self.truth("gold_tooth"), (await self.truth("tooth_24"))["position"]
+        off = 1000 * math.hypot(gp["position"][0] - slot[0], gp["position"][1] - slot[1])
+        seat = 1000 * (gp["position"][2] - GOLD_H / 2 - GUM_TOP)
+        tilt = self.upright_deg(gp["orientation_wxyz"])
+        moved = 1000 * math.hypot(op[0] - old[0], op[1] - old[1])
+        on_tray = abs(op[0] - TRAY_X) < 0.1 and abs(op[1]) < 0.22 and op[2] > TRAY_TOP
+        ok = off <= 3 and abs(seat) <= 3 and tilt <= 10 and moved > 30 and on_tray
+        return {"passed": ok, "summary": f"black tooth moved {moved:.0f} mm to the tray: {on_tray}; gold tooth "
+                f"{off:.1f} mm from the slot centre, seat {seat:.1f} mm, tilt {tilt:.1f} deg",
+                "metrics": {"slot": slot, "gold_off_mm": round(off, 2), "seat_mm": round(seat, 2),
+                            "tilt_deg": round(tilt, 2), "old_tooth_moved_mm": round(moved, 1), "old_on_tray": on_tray}}
+
+    async def regrip_brush(self, side):
+        """Set the brush back on its tray spot and grip it again: it slides ~6 mm down the pads per tooth and would
+        fall out after two teeth. Lowers it so it lands 2 mm above the tray whatever the slip, then re-grips."""
+        p, gz = self.brush_home
+        g = self.grippers[side]
+        await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+        await self.move_both({side: (p[0], p[1], gz + self.brush_slip + 0.002, 0.0)}, steps=3)
+        await g.open()
+        await asyncio.sleep(0.4)
+        await self.move_both({side: (p[0], p[1], gz, 0.0)}, steps=1)
+        await g.grab()
+        await asyncio.sleep(0.6)
+        await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+        self.brush_off, self.brush_slip = gz - p[2], 0.0
+        self.regrips += 1
+
+    async def brush_side(self, side, teeth, arch, log):
+        """Hold the brush with its long axis along the tooth's outward normal, bristle end on the outer face, and
+        stroke it up and down between just above the gum and the tooth top."""
+        lo = GUM_TOP + BRUSH_T / 2 + GUM_CLEAR            # brush centre never lower: its bottom stays above the gum
+        for n in teeth:
+            self.progress(f"brushing tooth {n} ({side} arm)")
+            t = arch[n]
+            hi = max(t["top"] - 0.002, lo + 0.008)
+            yaw = t["n_ang"] + math.pi / 2                # jaws close across the brush
+            corr = {"out": 0.0}
+
+            def at(out, z):
+                d = t["face"] + BRUSH_HALF + BRUSH_GAP + out + corr["out"]
+                return (float(t["c"][0] + t["n"][0] * d), float(t["c"][1] + t["n"][1] * d), z + self.brush_off, yaw)
+
+            def tip_of(bp):
+                c = np.array(bp["position"])
+                w, x, y, zq = bp["orientation_wxyz"]
+                ax = np.array([2 * (x * y - w * zq), 1 - 2 * (x * x + zq * zq), 2 * (y * zq + w * x)])   # long axis
+                tip = min((c + ax * BRUSH_HALF, c - ax * BRUSH_HALF),
+                          key=lambda e: np.hypot(e[0] - t["c"][0], e[1] - t["c"][1]))   # end nearer the tooth
+                return c, float((tip[:2] - t["c"]) @ t["n"]) - t["face"]
+            for attempt in range(2):
+                await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
+                await self.move_both({side: at(0.0, hi)}, steps=2)
+                # the brush slides in the pads (as the floss rod does): measure where it really is and correct
+                # (a stand-in for contact sensing; see QC.md round 6); re-grip on the tray if it slid too far
+                c, tip = tip_of(await self.truth("brush"))
+                dz, dout = float(c[2]) - hi, tip - BRUSH_GAP
+                if abs(dz) > 0.012 or abs(dout) > 0.012:      # more than a slip: the brush is no longer held right
+                    log[n] = {"passed": False, "brush_lost": True, "brush_z": round(float(c[2]), 4), "tip_mm": round(1000 * tip, 1)}
+                    raise RuntimeError(f"brush lost at tooth {n}")
+                self.brush_slip -= dz
+                if self.brush_slip > BRUSH_REGRIP and attempt == 0:
+                    await self.regrip_brush(side)
+                    corr["out"] = 0.0
+                    continue
+                self.brush_off -= dz
+                corr["out"] -= dout
+                break
+            await self.move_both({side: at(0.0, hi)}, steps=1)
+            rec = {"tip_mm": [], "z": [], "bottom_min": 9.0}
+            for z in (lo, hi, lo, hi):
+                await self.move_both({side: at(0.0, z)}, steps=2)
+                c, tip = tip_of(await self.truth("brush"))
+                rec["tip_mm"].append(round(1000 * tip, 1))
+                rec["z"].append(round(float(c[2]), 4))
+                rec["bottom_min"] = min(rec["bottom_min"], float(c[2]) - BRUSH_T / 2)
+            slid = max(0.0, hi - rec["z"][-1])                 # slid further during the strokes
+            self.brush_slip += slid
+            self.brush_off += slid
+            await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
+            rec["stroke_mm"] = round(1000 * (max(rec["z"]) - min(rec["z"])), 1)
+            rec["passed"] = (max(abs(v) for v in rec["tip_mm"]) <= 4 and rec["stroke_mm"] >= 6
+                             and rec["bottom_min"] >= GUM_TOP + 0.001)
+            rec["bottom_min"] = round(rec["bottom_min"], 4)
+            log[n] = rec
+
+    async def task_brush(self):
+        """Task 6: one arm at a time. Left arm brushes 24..17, puts the brush back; right arm brushes 25..32."""
+        arch = await self.arch()
+        log = {}
+        self.regrips = 0
+        for side, teeth in BRUSH_TEETH.items():
+            p, gz = await self.tray_grip("brush")
+            self.brush_off, self.brush_slip, self.brush_home = gz - p[2], 0.0, (p, gz)
+            g = self.grippers[side]
+            await g.open()
+            await self.ready(side)
+            await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+            await self.move_both({side: (p[0], p[1], gz, 0.0)}, steps=4)
+            await g.grab()
+            await asyncio.sleep(0.6)
+            await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=4)
+            try:
+                await self.brush_side(side, teeth, arch, log)
+            except Exception as e:  # noqa: BLE001
+                log["error_" + side] = repr(e)
+                break
+            await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=3)   # brush back on its tray spot
+            await self.move_both({side: (p[0], p[1], gz + 0.003, 0.0)}, steps=4)
+            await g.open()
+            await asyncio.sleep(0.5)
+            await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+            await self.move_both({side: HOME_PAD[side]}, steps=2)
+        await self.move_both({s: HOME_PAD[s] for s in (getattr(self, "pads", None) or {})}, steps=2)
+        want = [n for t in BRUSH_TEETH.values() for n in t]
+        done = [n for n in want if log.get(n, {}).get("passed")]
+        return {"passed": len(done) == len(want), "summary": f"brushed {len(done)}/{len(want)} teeth {want} (tip on the outer face, stroke "
+                f"up and down, brush bottom never below the gum at z {GUM_TOP}); {self.regrips} re-grips",
+                "metrics": {"teeth": log, "regrips": self.regrips}}
+
+    # ---- task 9: floss every gap with the two-arm rod
+    def floss_pads(self, gp, u, z, outer, shift=0.0):
+        """Pad targets that put the rod through gap point gp (xy) at height z, running along the outward direction u,
+        rising inward by FLOSS_SLOPE so it clears the teeth across the arch. `outer` arm holds the end FLOSS_OUT
+        outside the gap; shift slides the rod along its own axis (the saw stroke)."""
+        k = 1 / math.sqrt(1 + FLOSS_SLOPE ** 2)                 # horizontal share of a length along the rod
+        sides = {outer: FLOSS_OUT + shift, ("right" if outer == "left" else "left"): FLOSS_OUT - 2 * FLOSS_GRASP_Y + shift}
+        yaw = math.atan2(u[1], u[0]) + math.pi / 2              # jaws close across the rod
+        rod = (float(-u[0] * k), float(-u[1] * k), float(FLOSS_SLOPE * k))   # along the rod, inward and up
+        return {s: (float(gp[0] + u[0] * d * k), float(gp[1] + u[1] * d * k), float(z - FLOSS_SLOPE * d * k) + self.rod_off, yaw, rod)
+                for s, d in sides.items()}
+
+    def rod_check(self, fp, gp, u, top):
+        """Grade one floss position from the world: rod axis offset from the gap centre line, height at the gap,
+        lowest rod point over the gum (gum reaches GUM_WIDE past the tooth faces)."""
+        w, x, y, z = fp["orientation_wxyz"]
+        ry = np.array([2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)])
+        c = np.array(fp["position"])
+        h = ry[:2] / (np.linalg.norm(ry[:2]) or 1)
+        s0 = float((np.array(gp) - c[:2]) @ h) / (np.linalg.norm(ry[:2]) or 1)   # rod parameter above the gap
+        at = c + ry * s0
+        side_mm = 1000 * float(abs((at[:2] - np.array(gp)) @ np.array([-u[1], u[0]])))
+        low = min(float((c + ry * (s0 + ds))[2]) for ds in np.linspace(-GUM_WIDE, GUM_WIDE, 9)) - FLOSS_T / 2
+        return {"side_mm": round(side_mm, 2), "z_at_gap": round(float(at[2]), 4), "below_top": bool(at[2] < top),
+                "low_over_gum": round(low, 4)}
+
+    async def task_floss_gaps(self):
+        """Task 9: pick the rod with both arms, then for each of the 15 gaps (arch order) lower it into the gap at the
+        middle of the shorter tooth's height (never lower than GUM_TOP + clearance), saw left-right along the rod,
+        lift out. Left-side gaps: left arm holds the outer end. Before the right side the rod is turned 180 deg about
+        its middle above the jaw, so each arm stays on its own side."""
+        arch = await self.arch()
+        blobs, _ = await self.detect_teeth()
+        by = {b["num"]: b for b in blobs if "num" in b}
+        pre = await self.test_floss_pick()
+        if not pre["passed"]:
+            return {"passed": False, "summary": f"could not pick up the floss: {pre['summary']}", "metrics": pre["metrics"]}
+        self.yaws = {"left": 0.0, "right": 0.0}   # the pick grips with the jaws along world x: turn from there gradually
+        self.rods = {"left": [0.0, -1.0, 0.0], "right": [0.0, -1.0, 0.0]}   # and the rod lies level along y
+        fp = await self.truth("floss")             # rod height in the pads (it slides a few mm when lifted)
+        self.rod_off = 0.0
+        self.rod_off = float(np.mean([p[2] for p in self.held.values()]) - fp["position"][2])
+        log, ok, outer = {}, True, "left"
+        for i in reversed(range(len(ARCH) - 1)):    # nearest gap to the tray first: shortest carry
+            a, b = ARCH[i], ARCH[i + 1]
+            if a not in FLOSS_TEETH or b not in FLOSS_TEETH:
+                continue
+            if a not in by or b not in by:
+                continue
+            pa, pb = by[a]["pts"], by[b]["pts"]
+            ca, cb = np.array([by[b]["cx"], by[b]["cy"]]), np.array([by[a]["cx"], by[a]["cy"]])
+            na = pa[np.argsort(np.linalg.norm(pa - ca, axis=1))[:300]]
+            nb = pb[np.argsort(np.linalg.norm(pb - cb, axis=1))[:300]]
+            d = np.linalg.norm(na[:, None] - nb[None], axis=2)
+            ia, ib = np.unravel_index(np.argmin(d), d.shape)
+            gp = (na[ia] + nb[ib]) / 2                              # gap centre: midway between the closest edges
+            u = arch[a]["n"] + arch[b]["n"]
+            u /= np.linalg.norm(u)
+            top = min(arch[a]["top"], arch[b]["top"])
+            z = max((GUM_TOP + top) / 2, GUM_TOP + FLOSS_MIN_ABOVE_GUM)    # middle of the tooth, well above the gum
+            if a == 25 and outer == "left":                        # turn the rod over before the right side
+                prev = self.pads
+                mid = (np.array(prev["left"][:2]) + np.array(prev["right"][:2])) / 2
+                v = np.array(prev["left"][:2]) - mid
+                ang0 = math.atan2(v[1], v[0])
+                rad = float(np.linalg.norm(v))
+                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in prev.items()}, steps=3)
+                for k in range(1, 9):
+                    ang = ang0 + math.pi * k / 8
+                    e = np.array([math.cos(ang), math.sin(ang)]) * rad
+                    yaw = ang + math.pi / 2
+                    await self.move_both({"left": (*(mid + e), FLOSS_SAFE_Z, yaw),
+                                          "right": (*(mid - e), FLOSS_SAFE_Z, yaw)}, steps=1)
+                outer = "right"
+            self.progress(f"flossing gap {a}-{b}")
+            above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
+            if not log:              # carry from the tray in three checked phases (see QC.md round 6)
+                lift = FLOSS_SAFE_Z - min(p[2] for p in above.values())
+                tgt = {s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}
+                mid = np.mean([p[:2] for p in tgt.values()], axis=0)
+                cur = {s: np.array(p[:3]) for s, p in self.pads.items()}
+                cmid = np.mean([v[:2] for v in cur.values()], axis=0)
+                lvl = {s: (float(v[0] + mid[0] - cmid[0]), float(v[1] + mid[1] - cmid[1]), FLOSS_SAFE_Z, 0.0, [0.0, -1.0, 0.0])
+                       for s, v in cur.items()}
+                # slide the way the passing floss_x/y/z tests move: straight 5 cm hops along one axis, 5 steps
+                # each, settle 0.5 s, check the hold; z first, then x, then y; then the small turn
+                hops = []
+                for ax in (2, 0, 1):
+                    cur_c = {s: list(self.pads[s]) if not hops else list(hops[-1][s][:3]) for s in lvl}
+                    dist = lvl["left"][ax] - cur_c["left"][ax]
+                    n = max(1, int(math.ceil(abs(dist) / 0.05)))
+                    for h in range(1, n + 1):
+                        hops.append({s: tuple(cur_c[s][:ax] + [cur_c[s][ax] + dist * h / n] + cur_c[s][ax + 1:]) + (0.0, [0.0, -1.0, 0.0])
+                                     for s in lvl})
+                for h, t in enumerate(hops + [tgt]):
+                    await self.move_both(t, steps=5)
+                    await asyncio.sleep(0.5)
+                    if not all((await self.holding()).values()):
+                        log["carry"] = {"passed": False, "lost_rod_at_hop": h, "of": len(hops) + 1, "hold_detail": self.hold_detail}
+                        break
+                if "carry" in log:
+                    ok = False
+                    break
+            await self.move_both(above, steps=3)
+            if not all((await self.holding()).values()):
+                log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
+                ok = False
+                break
+            await self.move_both(self.floss_pads(gp, u, z, outer), steps=1)
+            checks = [self.rod_check(await self.truth("floss"), gp, u, top)]
+            for sh in (FLOSS_SAW, -FLOSS_SAW, FLOSS_SAW, -FLOSS_SAW, 0.0):   # saw left and right along the rod, twice
+                await self.move_both(self.floss_pads(gp, u, z, outer, shift=sh), steps=1)
+                checks.append(self.rod_check(await self.truth("floss"), gp, u, top))
+            await self.move_both(above, steps=1)
+            r = {"gap_xy": [round(float(v), 4) for v in gp], "z": round(z, 4), "outer_arm": outer,
+                 "max_side_mm": max(c["side_mm"] for c in checks), "in_gap": all(c["below_top"] for c in checks),
+                 "lowest_over_gum": min(c["low_over_gum"] for c in checks)}
+            r["passed"] = r["max_side_mm"] <= FLOSS_SIDE_MM and r["in_gap"] and r["lowest_over_gum"] >= GUM_TOP + 0.001
+            ok &= r["passed"]
+            log[f"{a}-{b}"] = r
+        await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
+        good = sum(r["passed"] for k, r in log.items() if k != "carry")
+        low = min((r["lowest_over_gum"] for r in log.values() if "lowest_over_gum" in r), default=None)
+        n_gaps = len(FLOSS_TEETH) - 1
+        return {"passed": ok and good == n_gaps, "summary": f"flossed {good}/{n_gaps} gaps; rod never below z {low} "
+                f"(gum top {GUM_TOP})", "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
+                                                     round(1000 * self.rod_off, 1), "gaps": log}}
+
+    TASKS = {"crowns": "task_crowns", "gold": "task_gold", "brush": "task_brush", "floss_gaps": "task_floss_gaps"}
+
+    def progress(self, msg):
+        if getattr(self, "job", None):
+            self.job["progress"] = msg
+
+    async def start_task(self, name):
+        """Dental tasks take minutes (longer than a DoCommand call should block): run in the background, poll `job`."""
+        if getattr(self, "job", None) and not self.job["task"].done():
+            return {"started": False, "busy": self.job["name"]}
+
+        async def go():
+            t0 = time.monotonic()
+            try:
+                await self.reset()
+                r = await getattr(self, self.TASKS[name])()
+            except Exception as e:  # noqa: BLE001
+                r = {"passed": False, "summary": f"{name} error: {e!r}", "metrics": {}}
+            r["metrics"]["run_time_s"] = round(time.monotonic() - t0, 1)
+            r["task"] = name
+            self.job["result"] = r
+            self.task_log[name] = {"passed": r["passed"], "summary": r["summary"], "run_time_s": r["metrics"]["run_time_s"],
+                                   "finished": time.strftime("%H:%M:%S")}
+            return r
+        self.job = {"name": name, "result": None, "progress": "starting"}
+        self.job["task"] = asyncio.create_task(go())
+        return {"started": True, "task": name}
+
     # ------------------------------------------------------------------ reset / run
     async def reset(self):
         await asyncio.gather(*(g.open() for g in self.grippers.values()), return_exceptions=True)
@@ -654,6 +1082,8 @@ class SimJamTest(Generic, EasyResource):
         await self.world.do_command({"command": "reset"})
         self.held = None
         self.pads = None
+        self.yaws = None
+        self.rods = None
         await asyncio.sleep(1.0)
         return {"reset": True}
 
@@ -722,6 +1152,25 @@ class SimJamTest(Generic, EasyResource):
             return self.last
         if cmd == "status":
             return self.last
+        if cmd == "task":     # dental tasks 6-8 run in the background: {"command":"task","name":"crowns|gold|brush"}
+            return await self.start_task(command.get("name"))
+        if cmd == "tasks":    # every test and task, how to start it, and the last finished result of each task
+            log = getattr(self, "task_log", {})
+            return {"tests (each runs on its own; 'run' runs all 7 in order)": {
+                        n: {"command": {"command": "test", "name": n}} for n in self.TESTS},
+                    "tasks (background jobs: start, then poll 'job'; 'stop' cancels)": {
+                        n: {"command": {"command": "task", "name": n}, "last": log.get(n, "not run since the module started"),
+                            **({"note": TASK_NOTES[n]} if n in TASK_NOTES else {})}
+                        for n in self.TASKS},
+                    "running": (self.job["name"] if getattr(self, "job", None) and not self.job["task"].done() else None)}
+        if cmd == "stop":     # cancel a running task
+            j = getattr(self, "job", None)
+            if j and not j["task"].done():
+                j["task"].cancel()
+            return {"stopped": bool(j)}
+        if cmd == "job":      # progress / result of the last task
+            j = getattr(self, "job", None)
+            return {"name": j["name"], "running": not j["task"].done(), "progress": j["progress"], "result": j["result"]} if j else {"job": None}
         if cmd == "probe":
             return await self.probe()
         if cmd == "colorprobe":  # where are the dark / grey pixels in the colour frame vs the depth blobs
@@ -743,4 +1192,4 @@ class SimJamTest(Generic, EasyResource):
                 if k != "command" and k in g:
                     g[k] = v
             return {k: g[k] for k in command if k in g}
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status (also test, probe).")
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status (also tasks, test, task, job, stop, probe).")

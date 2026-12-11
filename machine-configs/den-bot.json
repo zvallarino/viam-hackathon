@@ -920,7 +920,7 @@
             "name": "tooth_24",
             "type": "cube",
             "size": 1,
-            "fixed": true,
+            "fixed": false,
             "color": [
               0.05,
               0.05,
@@ -929,7 +929,7 @@
             "position": [
               0.54266,
               0.01207,
-              0.7905
+              0.794
             ],
             "orientation_wxyz": [
               0.632013,
@@ -941,7 +941,8 @@
               0.015,
               0.018,
               0.027
-            ]
+            ],
+            "mass": 0.03
           },
           {
             "name": "tooth_25",

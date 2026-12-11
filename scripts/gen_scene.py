@@ -145,6 +145,12 @@ def main():
     floss_t = round(gap / 3, 4)
     print(f"smallest tooth gap {gap * 1000:.1f} mm -> floss {floss_t * 1000:.1f} mm thick")
     props = decor() + gum + teeth + tray_and_tools(floss_t, teeth)
+    # Task 7 (gold swap): the black tooth must come out, so it is a loose prop standing on the gum (not sunk in it)
+    for t in teeth:
+        if t["name"] == "tooth_24":
+            t["fixed"] = False
+            t["mass"] = 0.03
+            t["position"][2] = round(TABLE_TOP + gen_jaw.GUM_HEIGHT_MM * args.scale / 1000 + t["scale"][2] / 2 + 0.0005, 5)
 
     cfg = {
         "components": components(props),
