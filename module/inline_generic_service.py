@@ -163,6 +163,7 @@ BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
 BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
 GUM_CLEAR = 0.006                    # brush bottom never closer to the gum top than this (gum reaches 6 mm past the faces)
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
+READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
 FLOSS_SLOPE = 0.25                   # rod rises inward 25 mm per 100 mm so it clears the teeth across the arch
@@ -714,6 +715,7 @@ class GenericService(Generic, EasyResource):
         """One arm: pick at frm = (x, y, pad_z, yaw) and set down at to = (x, y, pad_z, yaw), travelling at SAFE_Z."""
         g = self.grippers[side]
         await g.open()
+        await self.ready(side)
         fx, fy, fz, fyaw = frm
         tx, ty, tz, tyaw = to
         await self.move_both({side: (fx, fy, SAFE_Z, fyaw)}, steps=2)
@@ -726,6 +728,12 @@ class GenericService(Generic, EasyResource):
         await g.open()
         await asyncio.sleep(settle)
         await self.move_both({side: (tx, ty, SAFE_Z, tyaw)}, steps=2)
+
+    async def ready(self, side):
+        """From home, go over the tray first: straight from home to the jaw the IK can pick a shoulder-back solution
+        that jams (seen on the gold task); from over the tray it stays on the good branch."""
+        if not (getattr(self, "pads", None) or {}).get(side):
+            await self.move_both({side: READY_PAD[side]}, steps=1)
 
     async def tray_grip(self, prop):
         """Pad height for gripping a tray item: its centre, but keep the finger tips off the tray."""
@@ -841,6 +849,7 @@ class GenericService(Generic, EasyResource):
             self.brush_off = gz - p[2]
             g = self.grippers[side]
             await g.open()
+            await self.ready(side)
             await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
             await self.move_both({side: (p[0], p[1], gz, 0.0)}, steps=4)
             await g.grab()
