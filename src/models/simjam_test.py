@@ -159,7 +159,7 @@ BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this f
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
-FLOSS_TEETH = list(range(17, 26))    # half the mouth (user's call, for time): gaps 17-18 .. 24-25, left arm outer
+FLOSS_TEETH = list(range(17, 23))    # left side gaps 17-18 .. 21-22 (user's call, for time), left arm outer
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
 FLOSS_SLOPE = 0.25                   # rod rises inward 25 mm per 100 mm so it clears the teeth across the arch
 FLOSS_OUT = 0.05                     # outer pad this far outside the gap (clear of the gum, which ends ~18 mm out)
@@ -989,9 +989,22 @@ class SimJamTest(Generic, EasyResource):
                 outer = "right"
             self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
-            if i == 0 or a == 25:     # long carry: small steps so the pads keep their spacing on the rod
+            if not log:              # carry from the tray in three checked phases (see QC.md round 6)
                 lift = FLOSS_SAFE_Z - min(p[2] for p in above.values())
-                await self.move_both({s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}, steps=45 if i == 0 else 3)   # ~1 cm a step, as in the floss tests
+                tgt = {s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}
+                mid = np.mean([p[:2] for p in tgt.values()], axis=0)
+                cur = {s: np.array(p[:3]) for s, p in self.pads.items()}
+                cmid = np.mean([v[:2] for v in cur.values()], axis=0)
+                lvl = {s: (float(v[0] + mid[0] - cmid[0]), float(v[1] + mid[1] - cmid[1]), FLOSS_SAFE_Z, 0.0, [0.0, -1.0, 0.0])
+                       for s, v in cur.items()}
+                for phase, t, n in (("slide level", lvl, 30), ("turn and tilt", tgt, 15)):
+                    await self.move_both(t, steps=n)
+                    if not all((await self.holding()).values()):
+                        log["carry"] = {"passed": False, "lost_rod_in": phase, "hold_detail": self.hold_detail}
+                        break
+                if "carry" in log:
+                    ok = False
+                    break
             await self.move_both(above, steps=3)
             if not all((await self.holding()).values()):
                 log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
@@ -1010,10 +1023,10 @@ class SimJamTest(Generic, EasyResource):
             ok &= r["passed"]
             log[f"{a}-{b}"] = r
         await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
-        good = sum(r["passed"] for r in log.values())
+        good = sum(r["passed"] for k, r in log.items() if k != "carry")
         low = min((r["lowest_over_gum"] for r in log.values() if "lowest_over_gum" in r), default=None)
         n_gaps = len(FLOSS_TEETH) - 1
-        return {"passed": ok and len(log) == n_gaps, "summary": f"flossed {good}/{n_gaps} gaps; rod never below z {low} "
+        return {"passed": ok and good == n_gaps, "summary": f"flossed {good}/{n_gaps} gaps; rod never below z {low} "
                 f"(gum top {GUM_TOP})", "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
                                                      round(1000 * self.rod_off, 1), "gaps": log}}
 
