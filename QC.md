@@ -24,11 +24,26 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 **Verified locally** (Python 3.12, viam-sdk 0.86.1): importing via `main.py` registers the model; `validate_config` returns the 7 dependencies; `new`, `status` and unknown-command behave as the template expects; the PNG decoder matches Pillow bit for bit; the JPEG path works; IK reaches the floss grasp (0.0003 mm) and FK reproduces the home pose.
 
-**Not yet verified:**
-- the Linux PyInstaller build
-- the chained `run` on the live machine
+**Registered and built (approved by the user):**
+- `hackathons:dentist-bot` is registered and **private**.
+- 0.0.1 failed: `./setup.sh: Permission denied`, because files uploaded from Windows lose the exec bit. That version number is now used up.
+  - Fix: `meta.json` runs `sh setup.sh` / `sh build.sh`; the exec bit is set in git; `.gitattributes` forces LF.
+  - The first upload also included an untracked local `.claude/settings.local.json` (54 bytes of permissions, no secrets).
+  - **Rule: build only from a clean `git archive HEAD` export** (`--path <export>`), never from the working folder.
+- 0.0.2 built. Added to Den-Bot as service `simjam-test` beside the inline `code-1`. Den-Bot's module version is pinned (now 0.0.5) so it picks up each build.
+- 0.0.2 `run`: **6/7**, 55 s. Chaining X/Y/Z on one grip let the rod slip; Y failed.
+- 0.0.3: between the chained axis tests the rod is set back on its rests and re-gripped (`regrip`, ~5 s). Result **6/7**: X failed the hold check.
+- 0.0.4: the hold check reports vertical and sideways separately. Result 7/7. It showed the real cause: the 1.8 mm rod **slides down the finger pads** 5–6 mm during the X/Y moves (sideways ≤ 0.7 mm). It stays pinched and is carried the full 50 mm.
+- 0.0.5: the vertical hold limit went from 6 to 10 mm. That's about half the ~22 mm pad height, so the rod is still between the pads. A gripper that lets go drops its end by tens of mm, so the test can still fail. Sideways limit 15 mm.
 
-Both need the module registered and cloud-built: `viam module create` then `viam module build start`.
+**Verified on Den-Bot with the built module 0.0.5:** `run` passed **7/7 twice in a row**, in 53.4 s and 52.5 s (it starts with a reset). Max slide in the pads: 5.4 mm.
+
+**Known weakness:** the rod slides in the pads (2F-85 on a 1.8 mm rod).
+- To improve: grip force/friction, or one smooth move instead of 10 mm steps.
+
+**Source of truth is now `src/models/simjam_test.py`.**
+- `module/dentist.py` and the inline `code-1` service are the older inline copy: no regrip, the 6 mm 3-D hold check, and runtime Pillow.
+- Remove both once the team agrees.
 
 ---
 

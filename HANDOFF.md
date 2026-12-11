@@ -20,6 +20,13 @@
 - **Scripts:** `scripts/gen_scene.py` regenerates the whole machine config (`machine-configs/den-bot.json`). `scripts/gen_jaw.py` builds the jaw and the preview.
 - **Known issue:** both arms start with their bases turned away from the jaw. The fix is to flip the base angles in `initial_joint_positions_deg` in `gen_scene.py`.
 
+## Round 5: module form works (hackathons:dentist-bot 0.0.5, private)
+- Service `simjam-test` on Den-Bot runs the registry module: `{"command":"run"}` returns 7/7 in ~53 s (twice in a row).
+- Source: `src/models/simjam_test.py`.
+- Release: commit, `git archive HEAD` into an empty folder, then `viam module build start --module <folder>/meta.json --path <folder> --version 0.0.N --from-source --wait`. Next free version: 0.0.6.
+- Den-Bot pins the module version: bump it in CONFIGURE after a build.
+- At submit: set `meta.json` visibility to public, run `viam module update`, make the repo public, write the README (template TODOs).
+
 ## Round 4: tests 1–4 pass (7/7, twice in a row)
 - The tests live in service `code-1` (an inline Python module on Den-Bot). The source is mirrored in `module/dentist.py`; edit it with the MCP tools `read_inline_module_code` / `edit_inline_module_code`. Saving reloads the module in about 1 minute.
 - Run one test: `viam` DoCommand on `code-1` `{"command":"test","name":"count_teeth"}`. Names: `count_teeth`, `gaps`, `colors`, `floss_pick`, `floss_x`, `floss_y`, `floss_z`.
