@@ -162,6 +162,7 @@ OLD_TOOTH_SPOT = (0.805, 0.19)       # free tray spot (front row, past the floss
 BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
 BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
 GUM_CLEAR = 0.006                    # brush bottom never closer to the gum top than this (gum reaches 6 mm past the faces)
+BRUSH_TEETH = {"left": [24, 23], "right": [25, 26]}   # front teeth only (user's call, for time); arms swap via the tray
 BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this far down the pads
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
@@ -891,7 +892,7 @@ class GenericService(Generic, EasyResource):
         arch = await self.arch()
         log = {}
         self.regrips = 0
-        for side, teeth in (("left", LEFT), ("right", RIGHT)):
+        for side, teeth in BRUSH_TEETH.items():
             p, gz = await self.tray_grip("brush")
             self.brush_off, self.brush_slip, self.brush_home = gz - p[2], 0.0, (p, gz)
             g = self.grippers[side]
@@ -914,8 +915,9 @@ class GenericService(Generic, EasyResource):
             await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
             await self.move_both({side: HOME_PAD[side]}, steps=2)
         await self.move_both({s: HOME_PAD[s] for s in (getattr(self, "pads", None) or {})}, steps=2)
-        done = [n for n in ARCH if log.get(n, {}).get("passed")]
-        return {"passed": len(done) == 16, "summary": f"brushed {len(done)}/16 teeth (tip on the outer face, stroke "
+        want = [n for t in BRUSH_TEETH.values() for n in t]
+        done = [n for n in want if log.get(n, {}).get("passed")]
+        return {"passed": len(done) == len(want), "summary": f"brushed {len(done)}/{len(want)} teeth {want} (tip on the outer face, stroke "
                 f"up and down, brush bottom never below the gum at z {GUM_TOP}); {self.regrips} re-grips",
                 "metrics": {"teeth": log, "regrips": self.regrips}}
 
