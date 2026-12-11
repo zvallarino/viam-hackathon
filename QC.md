@@ -11,6 +11,28 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
+## 2026-12-11 · Round 6: dental tasks 6–9 on code-1 (`dental-tasks` branch)
+
+**How code-1 is updated now (decision).** The Viam inline editor and the MCP read/update tools only handle files up to ~32 KB; the service is 40+ KB. code-1 is now `module/inline_loader.py`: it downloads `module/inline_generic_service.py` from GitHub at a pinned `COMMIT` and `exec`s it (cached in the temp dir). Update = commit + push, `python scripts/make_inline.py` first, then a one-line `COMMIT` edit to code-1 (MCP `edit_inline_module_code`). Needs the repo public (it is, since 14:40). Single source of truth stays `src/models/simjam_test.py`.
+
+**New commands.** Tasks take minutes, longer than a DoCommand call should block (MCP times out ~60 s), so they run in the background:
+`{"command":"task","name":"crowns|gold|brush|floss_gaps"}` starts one (after a reset); `{"command":"job"}` returns `running` and the result.
+
+**General grip direction.** `arm_target(side, x, y, z, yaw)`: tool points down, jaws close along world angle `yaw` (tool y axis = closing axis, x = y × z). Jaws are symmetric, so of yaw / yaw+π the one nearer the current wrist is used (avoids 180° wrist flips and the IK's blind spot at exactly 180°). `move_both` interpolates yaw the short way (mod π). Offline check: every target of tasks 6–9 solves from home with the UR5e DH (`reach.py`, error < 1 mm).
+
+**Vision for tasks.** `arch()` from top-cam: tooth centre, top z, arch tangent (from neighbour centres), outward normal (away from the arch centroid), outer-face distance (max of the top pixels along the normal). Tray items are fixed setup spots, read like the floss rod; graders use `get_prop_pose`.
+
+| Task | Ability | Pass criteria (world truth) | Result |
+|---|---|---|---|
+| 8 crowns | left arm crown_1 → tooth 20, right arm crown_2 → tooth 29; jaws along the arch tangent; crown dropped from 2 mm | centre ≤ 5 mm, seat ≤ 4 mm, tilt ≤ 10° | **pass**: 0.4 / 0.3 mm, seat 0, tilt 0 (33 s) |
+| 6 brush | left arm 24→17, brush back to tray, right arm 25→32. Brush long axis along the tooth normal, bristle end 0.5 mm off the outer face, 2 up/down strokes from gum+11 mm (brush bottom ≥ gum + 2 mm) to tooth top | tip within 4 mm of the face, stroke ≥ 6 mm, brush bottom never below gum top 0.780 | running |
+| 7 gold | left arm grips tooth 24 radially (closing along its normal: neighbours are only 5.5 mm away), sets it on the tray at (0.805, 0.19); grips gold tooth across its depth and sets it in the slot | gold ≤ 4 mm from slot, seat ≤ 4 mm, tilt ≤ 10°; old tooth moved > 30 mm and on the tray | needs tooth_24 loose (scene change + restart) |
+| 9 floss gaps | see below | per gap: rod within 1.5 mm of the gap centre line, below the shorter tooth top, lowest rod point over the gum ≥ 0.780 | not run yet |
+
+**Floss geometry (task 9).** Gum top z = **0.780**. The rod goes into each gap at the middle of the shorter tooth (`(0.780 + top)/2`, ≈ 0.788–0.792) and never lower than 0.787 at the gap. It is tilted (rises 25 mm per 100 mm inward) because a level rod 300 mm long would hit the teeth across the arch; at the gap faces it is ± 3 mm, so its lowest point over the gum (± 18 mm) is ≥ 0.7826. Outer pad 50 mm outside the gap (gum ends ~18 mm out). Left-side gaps: left arm holds the outer end; before 25-26 the rod is lifted to z 0.87 and turned 180° about its middle, so each arm stays on its own side. Saw ± 8 mm along the rod twice per gap. The rod slides a few mm in the pads, so the rod-in-pad offset is measured once after pickup (world pose; documented shortcut) and added to the pad targets.
+
+**Scene change.** `tooth_24` is now a loose prop (mass 0.03) standing on the gum (centre z 0.794) instead of fixed and sunk 3 mm, so the arm can take it out. Needs a part restart (props are built at startup).
+
 ## 2026-12-11 · Round 5: template module form (`hackathons:dentist-bot`)
 **Changed**
 - The repo now has the `viam-devrel/simjam-module-template` layout: `meta.json`, `build.sh`, `setup.sh`, `requirements.txt`, `src/main.py`, `src/models/simjam_test.py`, `scripts/rename.py` and `LICENSE` (Apache-2.0).

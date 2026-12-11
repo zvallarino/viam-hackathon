@@ -793,6 +793,7 @@ class GenericService(Generic, EasyResource):
         stroke it up and down between just above the gum and the tooth top."""
         lo = GUM_TOP + BRUSH_T / 2 + GUM_CLEAR            # brush centre never lower: its bottom stays above the gum
         for n in teeth:
+            self.progress(f"brushing tooth {n} ({side} arm)")
             t = arch[n]
             hi = max(t["top"] - 0.002, lo + 0.008)
             yaw = t["n_ang"] + math.pi / 2                # jaws close across the brush
@@ -914,6 +915,7 @@ class GenericService(Generic, EasyResource):
                     await self.move_both({"left": (*(mid + e), FLOSS_SAFE_Z, yaw),
                                           "right": (*(mid - e), FLOSS_SAFE_Z, yaw)}, steps=1)
                 outer = "right"
+            self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
             if i == 0 or a == 25:
                 await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=6)
@@ -939,6 +941,10 @@ class GenericService(Generic, EasyResource):
 
     TASKS = {"crowns": "task_crowns", "gold": "task_gold", "brush": "task_brush", "floss_gaps": "task_floss_gaps"}
 
+    def progress(self, msg):
+        if getattr(self, "job", None):
+            self.job["progress"] = msg
+
     async def start_task(self, name):
         """Dental tasks take minutes (longer than a DoCommand call should block): run in the background, poll `job`."""
         if getattr(self, "job", None) and not self.job["task"].done():
@@ -955,7 +961,7 @@ class GenericService(Generic, EasyResource):
             r["task"] = name
             self.job["result"] = r
             return r
-        self.job = {"name": name, "result": None}
+        self.job = {"name": name, "result": None, "progress": "starting"}
         self.job["task"] = asyncio.create_task(go())
         return {"started": True, "task": name}
 
@@ -1044,7 +1050,7 @@ class GenericService(Generic, EasyResource):
             return await self.start_task(command.get("name"))
         if cmd == "job":      # progress / result of the last task
             j = getattr(self, "job", None)
-            return {"name": j["name"], "running": not j["task"].done(), "result": j["result"]} if j else {"job": None}
+            return {"name": j["name"], "running": not j["task"].done(), "progress": j["progress"], "result": j["result"]} if j else {"job": None}
         if cmd == "probe":
             return await self.probe()
         if cmd == "colorprobe":  # where are the dark / grey pixels in the colour frame vs the depth blobs
