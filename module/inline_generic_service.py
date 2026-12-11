@@ -928,15 +928,19 @@ class GenericService(Generic, EasyResource):
                 outer = "right"
             self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
-            if i == 0 or a == 25:
-                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=6)
-            await self.move_both(above, steps=3)
-            await self.move_both(self.floss_pads(gp, u, z, outer), steps=3)
+            if i == 0 or a == 25:     # long carry: small steps so the pads keep their spacing on the rod
+                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=14 if i == 0 else 3)
+            await self.move_both(above, steps=1)
+            if not all((await self.holding()).values()):
+                log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
+                ok = False
+                break
+            await self.move_both(self.floss_pads(gp, u, z, outer), steps=1)
             checks = [self.rod_check(await self.truth("floss"), gp, u, top)]
-            for sh in (FLOSS_SAW, -FLOSS_SAW, FLOSS_SAW, 0.0):   # saw left and right along the rod
+            for sh in (FLOSS_SAW, -FLOSS_SAW, 0.0):   # saw left and right along the rod
                 await self.move_both(self.floss_pads(gp, u, z, outer, shift=sh), steps=1)
                 checks.append(self.rod_check(await self.truth("floss"), gp, u, top))
-            await self.move_both(above, steps=2)
+            await self.move_both(above, steps=1)
             r = {"gap_xy": [round(float(v), 4) for v in gp], "z": round(z, 4), "outer_arm": outer,
                  "max_side_mm": max(c["side_mm"] for c in checks), "in_gap": all(c["below_top"] for c in checks),
                  "lowest_over_gum": min(c["low_over_gum"] for c in checks)}
@@ -945,7 +949,7 @@ class GenericService(Generic, EasyResource):
             log[f"{a}-{b}"] = r
         await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
         good = sum(r["passed"] for r in log.values())
-        low = min(r["lowest_over_gum"] for r in log.values()) if log else None
+        low = min((r["lowest_over_gum"] for r in log.values() if "lowest_over_gum" in r), default=None)
         return {"passed": ok and len(log) == 15, "summary": f"flossed {good}/15 gaps; rod never below z {low} "
                 f"(gum top {GUM_TOP})", "metrics": {"gum_top_z": GUM_TOP, "rod_offset_in_pads_mm":
                                                      round(1000 * self.rod_off, 1), "gaps": log}}
@@ -1059,6 +1063,11 @@ class GenericService(Generic, EasyResource):
             return self.last
         if cmd == "task":     # dental tasks 6-8 run in the background: {"command":"task","name":"crowns|gold|brush"}
             return await self.start_task(command.get("name"))
+        if cmd == "stop":     # cancel a running task
+            j = getattr(self, "job", None)
+            if j and not j["task"].done():
+                j["task"].cancel()
+            return {"stopped": bool(j)}
         if cmd == "job":      # progress / result of the last task
             j = getattr(self, "job", None)
             return {"name": j["name"], "running": not j["task"].done(), "progress": j["progress"], "result": j["result"]} if j else {"job": None}
