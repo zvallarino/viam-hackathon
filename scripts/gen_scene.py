@@ -25,6 +25,7 @@ TABLE_TOP = 0.75
 JAW_CENTER = (0.45, 0.0)
 ARM_X, ARM_Y = 0.45, 0.42
 TRAY_X = 0.76
+FLOSS_MID_X = 0.64   # hand-off floss rests on the table, outside the top-cam tooth area (x < 0.62)
 
 
 def box(name, pos, size, color, fixed=True, mass=None, world_state=None):
@@ -84,6 +85,10 @@ def tray_and_tools(floss_t, teeth):
         box("tray_rim_back", (TRAY_X - 0.098, 0.0, z0 + 0.012), (0.006, 0.44, 0.016), rim),
         box("floss_rest_l", (xb, 0.09, top + rest_h / 2), (0.02, 0.02, rest_h), rim),
         box("floss_rest_r", (xb, -0.09, top + rest_h / 2), (0.02, 0.02, rest_h), rim),
+        # hand-off rests for task 9 (floss every gap): the rod slides down the pads ~5 mm per move, so it is set
+        # down and re-gripped here on the way to the jaw (QC.md round 6). Same top height as the tray rests.
+        box("floss_rest_mid_l", (FLOSS_MID_X, 0.10, (top + rest_h + z0) / 2), (0.02, 0.02, top + rest_h - z0), rim),
+        box("floss_rest_mid_r", (FLOSS_MID_X, -0.10, (top + rest_h + z0) / 2), (0.02, 0.02, top + rest_h - z0), rim),
         box("pick_stand", (xa, -0.15, top + rest_h / 2), (0.012, 0.03, rest_h), rim),
         box("crown_1", (xa, 0.17, top + crown[2] / 2), crown, porcelain, fixed=False, mass=0.02),
         box("crown_2", (xa, 0.12, top + crown[2] / 2), crown, porcelain, fixed=False, mass=0.02),

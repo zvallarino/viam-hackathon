@@ -168,6 +168,8 @@ HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
 TASK_NOTES = {"floss_gaps": "experimental, does not pass yet: the rod slips out of the pads on the 40 cm carry to the jaw (QC.md round 6)"}
+FLOSS_HANDOFFS = True                # carry via the hand-off rests + front tooth tops (needs the scene's floss_rest_mid_*)
+FLOSS_MID_X, FLOSS_REST_TOP = 0.64, 0.773   # hand-off rests (scripts/gen_scene.py), top z = the tray rests' top
 FLOSS_TEETH = [20, 21, 22]           # two side gaps, 21-22 then 20-21 (user's call, for time), left arm outer
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
 FLOSS_SLOPE = 0.0                    # level rod (user's call); the inner end stays inside the U, short of the far teeth
@@ -934,6 +936,36 @@ class GenericService(Generic, EasyResource):
         return {s: (float(gp[0] + u[0] * d * k), float(gp[1] + u[1] * d * k), float(z - FLOSS_SLOPE * d * k) + self.rod_off, yaw, rod)
                 for s, d in sides.items()}
 
+    async def floss_regrip_on(self, cx, cy, rest_top):
+        """Lower the level rod (along y) onto a support at rest_top, let go, grip it again at its new height, lift."""
+        rod_z = rest_top + FLOSS_T / 2
+        both = lambda z: {"left": (cx, cy + FLOSS_GRASP_Y, z, 0.0, [0.0, -1.0, 0.0]),
+                          "right": (cx, cy - FLOSS_GRASP_Y, z, 0.0, [0.0, -1.0, 0.0])}
+        await self.move_both(both(rod_z + 0.004 + self.rod_off), steps=2)   # set it down from ~4 mm
+        await asyncio.gather(*(g.open() for g in self.grippers.values()))
+        await asyncio.sleep(0.4)
+        await self.move_both(both(rod_z), steps=1)
+        await asyncio.gather(*(g.grab() for g in self.grippers.values()))
+        await asyncio.sleep(0.5)
+        self.rod_off = 0.0
+        await self.move_both(both(rod_z + 0.03), steps=1)
+
+    async def floss_handoff_carry(self, log):
+        """Tray -> hand-off rests at x FLOSS_MID_X (16.5 cm) -> front tooth tops (10 cm), re-gripping at each, so no leg
+        is long enough for the rod to slide out of the pads. Legs use 2 steps (each start/stop slides it ~5 mm)."""
+        tops = [t for n, t in self.arch_cache.items() if n in (23, 24, 25, 26)]
+        legs = [("mid rests", FLOSS_MID_X, 0.0, FLOSS_REST_TOP),
+                ("front teeth", float(np.mean([t["c"][0] for t in tops])), 0.0, max(t["top"] for t in tops))]
+        for name, cx, cy, rest_top in legs:
+            up = rest_top + 0.03
+            await self.move_both({"left": (cx, cy + FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0]),
+                                  "right": (cx, cy - FLOSS_GRASP_Y, up, 0.0, [0.0, -1.0, 0.0])}, steps=2)
+            if not all((await self.holding()).values()):
+                log["carry"] = {"passed": False, "lost_rod_on_way_to": name, "hold_detail": self.hold_detail}
+                return False
+            await self.floss_regrip_on(cx, cy, rest_top)
+        return True
+
     def rod_check(self, fp, gp, u, top):
         """Grade one floss position from the world: rod axis offset from the gap centre line, height at the gap,
         lowest rod point over the gum (gum reaches GUM_WIDE past the tooth faces)."""
@@ -954,6 +986,7 @@ class GenericService(Generic, EasyResource):
         lift out. Left-side gaps: left arm holds the outer end. Before the right side the rod is turned 180 deg about
         its middle above the jaw, so each arm stays on its own side."""
         arch = await self.arch()
+        self.arch_cache = arch
         blobs, _ = await self.detect_teeth()
         by = {b["num"]: b for b in blobs if "num" in b}
         pre = await self.test_floss_pick()
@@ -998,7 +1031,11 @@ class GenericService(Generic, EasyResource):
                 outer = "right"
             self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
-            if not log:              # carry from the tray in three checked phases (see QC.md round 6)
+            if not log and FLOSS_HANDOFFS:   # carry in short legs, re-gripping on each support (QC.md round 6)
+                if not await self.floss_handoff_carry(log):
+                    ok = False
+                    break
+            elif not log:            # carry from the tray in three checked phases (see QC.md round 6)
                 lift = FLOSS_SAFE_Z - min(p[2] for p in above.values())
                 tgt = {s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}
                 mid = np.mean([p[:2] for p in tgt.values()], axis=0)
