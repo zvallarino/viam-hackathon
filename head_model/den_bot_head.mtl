@@ -1,0 +1,153 @@
+newmtl upper_gum_16
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_16
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_15
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_15
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_14
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_14
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_13
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_13
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_12
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_12
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_11
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_11
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_10
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_10
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_9
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_9
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_8
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_8
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_7
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_7
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_6
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_6
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_5
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_5
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_4
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_4
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_3
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_3
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_2
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_2
+Kd 0.950 0.950 0.920
+
+newmtl upper_gum_1
+Kd 0.930 0.550 0.600
+
+newmtl upper_tooth_1
+Kd 0.950 0.950 0.920
+
+newmtl mandible
+Kd 0.900 0.780 0.680
+
+newmtl lower_lip
+Kd 0.780 0.450 0.450
+
+newmtl chin
+Kd 0.900 0.780 0.680
+
+newmtl upper_jaw
+Kd 0.900 0.780 0.680
+
+newmtl upper_lip
+Kd 0.780 0.450 0.450
+
+newmtl palate
+Kd 0.800 0.660 0.560
+
+newmtl maxilla
+Kd 0.900 0.780 0.680
+
+newmtl cranium
+Kd 0.900 0.780 0.680
+
+newmtl eye_l
+Kd 0.150 0.170 0.200
+
+newmtl ear_l
+Kd 0.800 0.660 0.560
+
+newmtl eye_r
+Kd 0.150 0.170 0.200
+
+newmtl ear_r
+Kd 0.800 0.660 0.560
+
+newmtl brow
+Kd 0.800 0.660 0.560
+
+newmtl nose
+Kd 0.900 0.780 0.680
+
+newmtl throat
+Kd 0.800 0.660 0.560
+
+newmtl neck
+Kd 0.900 0.780 0.680
+
+newmtl stand_base
+Kd 0.450 0.480 0.520
+
+newmtl stand_pole
+Kd 0.450 0.480 0.520
+
+newmtl stand_top
+Kd 0.450 0.480 0.520
+
