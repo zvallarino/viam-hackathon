@@ -525,7 +525,7 @@ class SimJamTest(Generic, EasyResource):
         q = q0 + (q - q0 + np.pi) % (2 * np.pi) - np.pi          # shortest way round from the current joints
         return q, ep, er
 
-    def arm_target(self, side, x, y, z, yaw=None, q_now=None):
+    def arm_target(self, side, x, y, z, yaw=None, q_now=None, rod=None):
         """Finger-pad point in world metres -> flange position + rotation in that arm's base frame (tool pointing down).
         yaw: direction (rad, world) the jaws close along; None = the floss grip (across world y). The jaws are
         symmetric, so of yaw and yaw + pi the one nearer the current wrist (q_now) is used."""
@@ -539,7 +539,14 @@ class SimJamTest(Generic, EasyResource):
         ya = np.array([math.cos(yaw), math.sin(yaw), 0.0])     # tool y = closing axis (see QC.md round 6)
         if q_now is not None and float(self.fk_frames(q_now)[-1][:3, 1] @ ya) < 0:
             ya = -ya
-        return p, np.stack([np.cross(ya, za), ya, za], axis=1)
+        xa = np.cross(ya, za)
+        if rod is not None:                    # pitch the tool about the jaw axis so the pads lie along a tilted rod
+            r = np.array(rod, dtype=float)
+            r = r - (r @ ya) * ya
+            r /= np.linalg.norm(r)
+            xa = r if r @ xa >= 0 else -r
+            za = np.cross(xa, ya)
+        return p, np.stack([xa, ya, za], axis=1)
 
     async def move_both(self, targets, steps=1):
         """targets: {side: (x, y, z)} or {side: (x, y, z, yaw)} world metres of the finger pads (yaw: see arm_target).
@@ -548,6 +555,7 @@ class SimJamTest(Generic, EasyResource):
         from viam.proto.component.arm import JointPositions
         start = getattr(self, "pads", None) or {}
         yaws = getattr(self, "yaws", None) or {}
+        rods = getattr(self, "rods", None) or {}
         qs = {s: np.radians(list((await self.arms[s].get_joint_positions()).values)) for s in targets}
         t0 = time.monotonic()
         starts = {}
@@ -555,6 +563,10 @@ class SimJamTest(Generic, EasyResource):
             plan = {}
             for s, tgt in targets.items():
                 xyz, yaw = tgt[:3], (tgt[3] if len(tgt) > 3 else None)
+                rod = tgt[4] if len(tgt) > 4 else None
+                if rod is not None:                               # blend the rod direction from the last one
+                    r0 = np.array(rods.get(s) if rods.get(s) is not None else rod, dtype=float)
+                    rod = r0 + (np.array(rod) - r0) * k / steps
                 a = np.array(start.get(s, xyz), dtype=float)[:3]
                 pt = a + (np.array(xyz) - a) * k / steps
                 if yaw is not None and yaws.get(s) is not None:   # turn the shorter way (jaw axis is a line: mod pi)
@@ -562,7 +574,7 @@ class SimJamTest(Generic, EasyResource):
                     yaw_k = yaws[s] + d * k / steps
                 else:
                     yaw_k = yaw
-                p, R = self.arm_target(s, *pt, yaw=yaw_k, q_now=qs[s])
+                p, R = self.arm_target(s, *pt, yaw=yaw_k, q_now=qs[s], rod=rod)
                 q, ep, er = self.ik(p, R, qs[s])
                 if ep > 1e-3 or er > 1e-2:
                     raise RuntimeError(f"IK failed for {s}-arm at {np.round(pt, 3).tolist()}: {ep * 1000:.1f} mm off")
@@ -574,6 +586,7 @@ class SimJamTest(Generic, EasyResource):
             await asyncio.gather(*(go(s, q) for s, q in plan.items()))
         self.pads = {**start, **{s: list(v)[:3] for s, v in targets.items()}}
         self.yaws = {**yaws, **{s: (v[3] if len(v) > 3 else None) for s, v in targets.items()}}
+        self.rods = {**rods, **{s: (list(v[4]) if len(v) > 4 else None) for s, v in targets.items()}}
         return max(starts.values()) - min(starts.values())
 
     async def holding(self):
@@ -912,7 +925,8 @@ class SimJamTest(Generic, EasyResource):
         k = 1 / math.sqrt(1 + FLOSS_SLOPE ** 2)                 # horizontal share of a length along the rod
         sides = {outer: FLOSS_OUT + shift, ("right" if outer == "left" else "left"): FLOSS_OUT - 2 * FLOSS_GRASP_Y + shift}
         yaw = math.atan2(u[1], u[0]) + math.pi / 2              # jaws close across the rod
-        return {s: (float(gp[0] + u[0] * d * k), float(gp[1] + u[1] * d * k), float(z - FLOSS_SLOPE * d * k) + self.rod_off, yaw)
+        rod = (float(-u[0] * k), float(-u[1] * k), float(FLOSS_SLOPE * k))   # along the rod, inward and up
+        return {s: (float(gp[0] + u[0] * d * k), float(gp[1] + u[1] * d * k), float(z - FLOSS_SLOPE * d * k) + self.rod_off, yaw, rod)
                 for s, d in sides.items()}
 
     def rod_check(self, fp, gp, u, top):
@@ -941,6 +955,7 @@ class SimJamTest(Generic, EasyResource):
         if not pre["passed"]:
             return {"passed": False, "summary": f"could not pick up the floss: {pre['summary']}", "metrics": pre["metrics"]}
         self.yaws = {"left": 0.0, "right": 0.0}   # the pick grips with the jaws along world x: turn from there gradually
+        self.rods = {"left": [0.0, -1.0, 0.0], "right": [0.0, -1.0, 0.0]}   # and the rod lies level along y
         fp = await self.truth("floss")             # rod height in the pads (it slides a few mm when lifted)
         self.rod_off = 0.0
         self.rod_off = float(np.mean([p[2] for p in self.held.values()]) - fp["position"][2])
@@ -979,8 +994,9 @@ class SimJamTest(Generic, EasyResource):
             self.progress(f"flossing gap {a}-{b}")
             above = self.floss_pads(gp, u, z + FLOSS_APPROACH, outer)
             if i == 0 or a == 25:     # long carry: small steps so the pads keep their spacing on the rod
-                await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, p[3]) for s, p in above.items()}, steps=20 if i == 0 else 3)
-            await self.move_both(above, steps=1)
+                lift = FLOSS_SAFE_Z - min(p[2] for p in above.values())
+                await self.move_both({s: (p[0], p[1], p[2] + lift, p[3], p[4]) for s, p in above.items()}, steps=20 if i == 0 else 3)
+            await self.move_both(above, steps=3)
             if not all((await self.holding()).values()):
                 log[f"{a}-{b}"] = {"passed": False, "lost_rod": True, "hold_detail": self.hold_detail}
                 ok = False
@@ -1044,6 +1060,7 @@ class SimJamTest(Generic, EasyResource):
         self.held = None
         self.pads = None
         self.yaws = None
+        self.rods = None
         await asyncio.sleep(1.0)
         return {"reset": True}
 
