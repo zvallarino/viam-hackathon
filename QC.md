@@ -11,7 +11,12 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
-## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (`env-polish` branch, NOT applied yet)
+## 2026-12-11 · Round 8: env applied, final code, QC sweep (16:05)
+- **Applied to Den-Bot:** the polished sim-world props (Round 7) + `floss_rest_mid_l/r` (0.64, ±0.10, top 0.773) + new `front-cam`. Part restarted (sandbox survived this time).
+- **code-1** pinned to `b9113a9` (inline rev 38). **No task can run forever:** every background task is wrapped in `asyncio.wait_for(..., TASK_TIMEOUT_S=240)`; a timeout reports `passed:false, "timed out"`. `run` is synchronous and takes ~55 s.
+- **Results after the env change:** see the table below (filled from the live runs).
+
+## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (APPLIED 16:05 to Den-Bot, together with the two floss mid rests)
 **Changed (config only, in `env_polish/den-bot.polished.json`)**
 - 71 new fixed decor props (`world_state:false`): navy baseboards, turquoise wainscot and white chair rail on the back and side walls, a coral door, a framed window, a shelf with product boxes, an X-ray light box, a clock, a poster, a sink on the cabinet, two potted plants by the back wall, and a blue dentist chair on a rug facing the table.
 - The floor-standing lamp is replaced by a ceiling-hung light. `lamp_pole` and `lamp_boom` are removed (the pole was ~0.75 m from the arm bases, inside UR5e reach). `lamp_head` is unchanged in the same spot, now hanging from a ceiling mount and drop rod.
