@@ -34,6 +34,12 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 - Brush, run 1: 0/16. The brush slid ~5 mm down in the pads, so low strokes hit the gum (it reaches 6 mm past the tooth faces) and the left arm lost the brush at tooth 23; the right side ended 6 mm off the faces. Now strokes stay 6 mm above the gum, and each tooth's pose is corrected once from the measured brush pose (a stand-in for contact sensing). Run 2 reached tooth 31, then a runaway correction asked the IK for z 1.07; corrections are now capped at 10 mm (bigger means the brush is lost) and partial results are kept.
 - Floss gaps, run 1: the rod fell out during the 45 cm carry from the tray to gap 17-18 (6 joint steps let the pad spacing drift). Now 14 steps, a hold check before each gap (abort if lost), and fewer moves per gap.
 
+**Status at 15:35.**
+- `run` (judges): **7/7 pass** in the new scene (tooth_24 loose), 55 s.
+- Task `crowns`: **pass** (twice; 0.4 / 0.3 mm). Task `gold`: **pass** (0.05 mm). Started with `{"command":"task",...}`, polled with `job`; `{"command":"tasks"}` lists every test and task with its start command and the last result of each task (logged when it finishes).
+- Task `brush`: cut to the front teeth (user, 15:30): left arm 24, 23 → brush back on the tray → right arm 25, 26. Teeth 24 and 23 already passed (tip 0.5–1.3 mm off the face, 8–9 mm strokes, bottom ≥ 0.782). Re-gripping the brush on the tray works once, not reliably twice.
+- Task `floss_gaps` (half mouth): **fails**: the rod is lost on the carry to the first gap in every run (5 runs), about 27 s in, whatever the step size. Cause not found in time; known issue.
+
 **Decisions from the user (15:10).** Floss only half the mouth for time: gaps 17-18 … 24-25 (8 gaps), left arm holds the outer end, so the 180° turn-over is not used (code kept). The brush goes back on its tray spot after use (already the case).
 
 **Floss gaps, runs 2–4: the rod is lost on the carry from the tray to the first gap** (it ends up lying on the front teeth). Tried: wrists turned gradually instead of snapping 20° (run 3), grippers pitched with the 14° rod tilt so the pads stay along it (run 4), 20 steps. Cause: the 2F-85 barely clamps a 1.8 mm rod, and between steps each arm follows its own joint-space curve, so the pad spacing drifts and the rod slides out. The floss tests (5 cm moves, 1 cm steps) hold it. Run 5: 1 cm steps on the carry.

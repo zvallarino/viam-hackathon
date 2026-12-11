@@ -32,7 +32,8 @@
 ## Round 6: dental tasks 6–9 on code-1 (branch `dental-tasks`, see QC.md round 6)
 - **code-1 is now a loader** (`module/inline_loader.py`): it runs `module/inline_generic_service.py` from GitHub at a pinned `COMMIT` (the inline editor caps files at ~32 KB). To update: edit `src/models/simjam_test.py`, run `python scripts/make_inline.py`, commit and push, then change `COMMIT` in code-1. The module reloads within a minute, which kills any running job.
 - Run a task: `{"command":"task","name":"crowns|gold|brush|floss_gaps"}`, then poll `{"command":"job"}` (shows `progress`, then `result`).
-- Status: crowns **pass**; brush fixed after the first try (brush slides in the pads), re-test pending; floss_gaps under test; gold needs `tooth_24` loose in the live sim-world props (generated config has it) plus a part restart.
+- List everything: `{"command":"tasks"}`. Status (15:35): `run` 7/7, crowns pass, gold pass (live scene has tooth_24 loose), brush = front teeth 24, 23, 25, 26, floss_gaps fails (rod lost on the carry). Details: QC.md round 6.
+- Registry module `hackathons:dentist-bot`: 0.0.6 built from `dental-tasks` (tasks included); 0.0.7 = brush on the front teeth.
 
 ## Round 5: module form works (hackathons:dentist-bot 0.0.5, private)
 - Service `simjam-test` on Den-Bot runs the registry module: `{"command":"run"}` returns 7/7 in ~53 s (twice in a row).
