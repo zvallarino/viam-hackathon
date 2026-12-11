@@ -153,7 +153,7 @@ CROWN_H, GOLD_H = 0.026, 0.027       # crown and gold-tooth heights
 OLD_TOOTH_SPOT = (0.805, 0.19)       # free tray spot (front row, past the floss rod) for the removed black tooth
 BRUSH_HALF, BRUSH_T = 0.075, 0.018   # half length, thickness of the brush
 BRUSH_GAP = 0.0005                   # bristle end this far off the outer face
-GUM_CLEAR = 0.002                    # never closer to the gum top than this
+GUM_CLEAR = 0.006                    # brush bottom never closer to the gum top than this (gum reaches 6 mm past the faces)
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 # task 9: floss every gap (rod held by both arms)
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
@@ -789,21 +789,32 @@ class SimJamTest(Generic, EasyResource):
             t = arch[n]
             hi = max(t["top"] - 0.002, lo + 0.008)
             yaw = t["n_ang"] + math.pi / 2                # jaws close across the brush
+            corr = {"out": 0.0}
+
             def at(out, z):
-                d = t["face"] + BRUSH_HALF + BRUSH_GAP + out
+                d = t["face"] + BRUSH_HALF + BRUSH_GAP + out + corr["out"]
                 return (float(t["c"][0] + t["n"][0] * d), float(t["c"][1] + t["n"][1] * d), z + self.brush_off, yaw)
+
+            def tip_of(bp):
+                c = np.array(bp["position"])
+                w, x, y, zq = bp["orientation_wxyz"]
+                ax = np.array([2 * (x * y - w * zq), 1 - 2 * (x * x + zq * zq), 2 * (y * zq + w * x)])   # long axis
+                tip = min((c + ax * BRUSH_HALF, c - ax * BRUSH_HALF),
+                          key=lambda e: np.hypot(e[0] - t["c"][0], e[1] - t["c"][1]))   # end nearer the tooth
+                return c, float((tip[:2] - t["c"]) @ t["n"]) - t["face"]
             await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
             await self.move_both({side: at(0.0, hi)}, steps=2)
+            # the brush slides in the pads (as the floss rod does): measure where it really is once per tooth and
+            # correct (a stand-in for contact sensing; see QC.md round 6)
+            c, tip = tip_of(await self.truth("brush"))
+            self.brush_off -= float(c[2]) - hi
+            corr["out"] -= tip - BRUSH_GAP
+            await self.move_both({side: at(0.0, hi)}, steps=1)
             rec = {"tip_mm": [], "z": [], "bottom_min": 9.0}
             for z in (lo, hi, lo, hi):
                 await self.move_both({side: at(0.0, z)}, steps=2)
-                bp = await self.truth("brush")
-                c = np.array(bp["position"])
-                w, x, y, zq = bp["orientation_wxyz"]
-                ax = np.array([2 * (x * y - w * zq), 1 - 2 * (x * x + zq * zq), 2 * (y * zq + w * x)])  # long axis
-                tip = max((c + ax * BRUSH_HALF, c - ax * BRUSH_HALF),
-                          key=lambda e: -np.hypot(e[0] - t["c"][0], e[1] - t["c"][1]))   # end nearer the tooth
-                rec["tip_mm"].append(round(1000 * (float((tip[:2] - t["c"]) @ t["n"]) - t["face"]), 1))
+                c, tip = tip_of(await self.truth("brush"))
+                rec["tip_mm"].append(round(1000 * tip, 1))
                 rec["z"].append(round(float(c[2]), 4))
                 rec["bottom_min"] = min(rec["bottom_min"], float(c[2]) - BRUSH_T / 2)
             await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
