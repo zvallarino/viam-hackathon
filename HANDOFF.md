@@ -20,6 +20,15 @@
 - **Scripts:** `scripts/gen_scene.py` regenerates the whole machine config (`machine-configs/den-bot.json`). `scripts/gen_jaw.py` builds the jaw and the preview.
 - **Known issue:** both arms start with their bases turned away from the jaw. The fix is to flip the base angles in `initial_joint_positions_deg` in `gen_scene.py`.
 
+## Two AIs work on this repo: coordination rules (read first)
+- **Den-Bot is one shared simulator.** Only one agent may move arms or props at a time. A test run by one agent while the other is moving things will fail or break the other's run. Before driving the robot, say so to the user; when you are done, `{"command":"reset"}`.
+- **Who edits what:**
+  - Claude session A (team lead) owns the **inline module `code-1`** (dental tasks 6–9, TASKS.md) and branch `dental-tasks`.
+  - Don't edit `code-1`'s code without asking: two edits to an inline module overwrite each other.
+  - The registry module (`src/models/simjam_test.py`, service `simjam-test`, release 0.0.N) is free for the other agent. Say which version you publish in QC.md.
+- **Git:** work on your own branch, pull before you push, and never force-push `jaw-scene`. Log every decision in QC.md (newest first) with your agent name.
+- **Config changes** (`set_machine_config`, part restart) change the scene for both. Agree with the user first. After a restart, check `read_simulation` and run `start_simulation` if it says terminated.
+
 ## Round 5: module form works (hackathons:dentist-bot 0.0.5, private)
 - Service `simjam-test` on Den-Bot runs the registry module: `{"command":"run"}` returns 7/7 in ~53 s (twice in a row).
 - Source: `src/models/simjam_test.py`.
