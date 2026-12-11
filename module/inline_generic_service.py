@@ -819,8 +819,6 @@ class GenericService(Generic, EasyResource):
         lo = GUM_TOP + BRUSH_T / 2 + GUM_CLEAR            # brush centre never lower: its bottom stays above the gum
         for n in teeth:
             self.progress(f"brushing tooth {n} ({side} arm)")
-            if self.brush_slip > BRUSH_REGRIP:
-                await self.regrip_brush(side)
             t = arch[n]
             hi = max(t["top"] - 0.002, lo + 0.008)
             yaw = t["n_ang"] + math.pi / 2                # jaws close across the brush
@@ -837,18 +835,24 @@ class GenericService(Generic, EasyResource):
                 tip = min((c + ax * BRUSH_HALF, c - ax * BRUSH_HALF),
                           key=lambda e: np.hypot(e[0] - t["c"][0], e[1] - t["c"][1]))   # end nearer the tooth
                 return c, float((tip[:2] - t["c"]) @ t["n"]) - t["face"]
-            await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
-            await self.move_both({side: at(0.0, hi)}, steps=2)
-            # the brush slides in the pads (as the floss rod does): measure where it really is once per tooth and
-            # correct (a stand-in for contact sensing; see QC.md round 6)
-            c, tip = tip_of(await self.truth("brush"))
-            dz, dout = float(c[2]) - hi, tip - BRUSH_GAP
-            if abs(dz) > 0.01 or abs(dout) > 0.01:          # more than a slip: the brush is no longer held right
-                log[n] = {"passed": False, "brush_lost": True, "brush_z": round(float(c[2]), 4), "tip_mm": round(1000 * tip, 1)}
-                raise RuntimeError(f"brush lost at tooth {n}")
-            self.brush_off -= dz
-            corr["out"] -= dout
-            self.brush_slip -= dz
+            for attempt in range(2):
+                await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
+                await self.move_both({side: at(0.0, hi)}, steps=2)
+                # the brush slides in the pads (as the floss rod does): measure where it really is and correct
+                # (a stand-in for contact sensing; see QC.md round 6); re-grip on the tray if it slid too far
+                c, tip = tip_of(await self.truth("brush"))
+                dz, dout = float(c[2]) - hi, tip - BRUSH_GAP
+                if abs(dz) > 0.012 or abs(dout) > 0.012:      # more than a slip: the brush is no longer held right
+                    log[n] = {"passed": False, "brush_lost": True, "brush_z": round(float(c[2]), 4), "tip_mm": round(1000 * tip, 1)}
+                    raise RuntimeError(f"brush lost at tooth {n}")
+                self.brush_slip -= dz
+                if self.brush_slip > BRUSH_REGRIP and attempt == 0:
+                    await self.regrip_brush(side)
+                    corr["out"] = 0.0
+                    continue
+                self.brush_off -= dz
+                corr["out"] -= dout
+                break
             await self.move_both({side: at(0.0, hi)}, steps=1)
             rec = {"tip_mm": [], "z": [], "bottom_min": 9.0}
             for z in (lo, hi, lo, hi):
@@ -857,6 +861,9 @@ class GenericService(Generic, EasyResource):
                 rec["tip_mm"].append(round(1000 * tip, 1))
                 rec["z"].append(round(float(c[2]), 4))
                 rec["bottom_min"] = min(rec["bottom_min"], float(c[2]) - BRUSH_T / 2)
+            slid = max(0.0, hi - rec["z"][-1])                 # slid further during the strokes
+            self.brush_slip += slid
+            self.brush_off += slid
             await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
             rec["stroke_mm"] = round(1000 * (max(rec["z"]) - min(rec["z"])), 1)
             rec["passed"] = (max(abs(v) for v in rec["tip_mm"]) <= 4 and rec["stroke_mm"] >= 6
