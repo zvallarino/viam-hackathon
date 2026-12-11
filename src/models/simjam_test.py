@@ -570,7 +570,18 @@ class SimJamTest(Generic, EasyResource):
         await asyncio.gather(*(g.grab() for g in self.grippers.values()))
         await asyncio.sleep(0.5)
         self.held = {s: list(p) for s, p in grasp.items()}
+        self.grasp = {s: list(p) for s, p in grasp.items()}
         return grasp
+
+    async def regrip(self):
+        """Set the rod back on its rests, let go and grip again, then lift back to the held height.
+        Clears any slip left by the previous move (about 5 s, against about 13 s for a reset and fresh pick)."""
+        await self.move_both({s: tuple(p) for s, p in self.grasp.items()}, steps=5)
+        await asyncio.gather(*(g.open() for g in self.grippers.values()))
+        await asyncio.sleep(0.3)
+        await asyncio.gather(*(g.grab() for g in self.grippers.values()))
+        await asyncio.sleep(0.5)
+        await self.move_both({s: tuple(p) for s, p in self.held.items()}, steps=5)
 
     async def test_floss_pick(self):
         z0 = (await self.truth("floss"))["position"][2]
@@ -590,9 +601,12 @@ class SimJamTest(Generic, EasyResource):
                             "floss": fp["position"], "ends": {s: [e.x, e.y, e.z, e.theta] for s, e in ends.items()}}}
 
     async def test_floss_axis(self, axis, fresh=True):
-        """fresh: reset and pick first (a test run on its own). `run` chains X, Y, Z on the grip from floss_pick to
-        stay inside a DoCommand timeout, and still re-picks if the hold was lost."""
+        """fresh: reset and pick first (a test run on its own). Inside `run` (fresh=False) the rod picked up by
+        floss_pick is set down and re-gripped instead, which keeps `run` under a minute; a full reset and pick is the
+        fallback if the hold is lost."""
         pre = {"passed": True}
+        if not fresh and getattr(self, "held", None):
+            await self.regrip()
         if fresh or not getattr(self, "held", None) or not all((await self.holding()).values()):
             await self.reset()
             pre = await self.test_floss_pick()
