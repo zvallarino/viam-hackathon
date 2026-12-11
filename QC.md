@@ -37,7 +37,7 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 **Status at 15:35.**
 - `run` (judges): **7/7 pass** in the new scene (tooth_24 loose), 55 s.
 - Task `crowns`: **pass** (twice; 0.4 / 0.3 mm). Task `gold`: **pass** (0.05 mm). Started with `{"command":"task",...}`, polled with `job`; `{"command":"tasks"}` lists every test and task with its start command and the last result of each task (logged when it finishes).
-- Task `brush`: cut to the front teeth (user, 15:30): left arm 24, 23 → brush back on the tray → right arm 25, 26. Teeth 24 and 23 already passed (tip 0.5–1.3 mm off the face, 8–9 mm strokes, bottom ≥ 0.782). Re-gripping the brush on the tray works once, not reliably twice.
+- Task `brush`: **pass 4/4** (62.7 s, 1 re-grip; tips 0.5–1.6 mm off the faces, strokes 8–10 mm, bottom ≥ 0.7836). Cut to the front teeth (user, 15:30): left arm 24, 23 → brush back on the tray → right arm 25, 26. Teeth 24 and 23 already passed (tip 0.5–1.3 mm off the face, 8–9 mm strokes, bottom ≥ 0.782). Re-gripping the brush on the tray works once, not reliably twice.
 - Task `floss_gaps` (half mouth): **fails**: the rod is lost on the carry to the first gap in every run (5 runs), about 27 s in, whatever the step size. Cause not found in time; known issue.
 
 **Decisions from the user (15:10).** Floss only half the mouth for time: gaps 17-18 … 24-25 (8 gaps), left arm holds the outer end, so the 180° turn-over is not used (code kept). The brush goes back on its tray spot after use (already the case).
