@@ -11,7 +11,22 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
-## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (`env-polish` branch, NOT applied yet)
+## 2026-12-11 · Round 8: env applied, final code, QC sweep (16:05)
+- **Applied to Den-Bot:** the polished sim-world props (Round 7) + `floss_rest_mid_l/r` (0.64, ±0.10, top 0.773) + new `front-cam`. Part restarted (sandbox survived this time).
+- **code-1** pinned to `b9113a9` (inline rev 38). **No task can run forever:** every background task is wrapped in `asyncio.wait_for(..., TASK_TIMEOUT_S=240)`; a timeout reports `passed:false, "timed out"`. `run` is synchronous and takes ~55 s.
+- **Results after the env change (live, 16:07–16:14, new sandbox 38d45f3d):**
+
+| Command | Result | Time |
+|---|---|---|
+| `run` (judge: 7 tests) | **PASS 7/7** (count 16, gaps worst 0.43 mm, colors cavity [24] minor [20,29], floss_pick 48.8 mm, floss_x/y/z ~50 mm) | 57 s |
+| `task crowns` | **PASS** (0.4 / 0.3 mm, seated, 0° tilt) | 41 s |
+| `task gold` | **PASS** (black tooth on tray, gold 0.05 mm from slot) | 39 s |
+| `task brush` (teeth 23–26) | **PASS 4/4** (bottom ≥ 0.7816, strokes 8–10.5 mm, 1 re-grip) | 76 s |
+| `task floss_gaps` | **EXPERIMENTAL – FAIL** (hand-off reached the mid rests, rod lost on the leg to the front teeth); ended cleanly | 25 s |
+
+- Registry module **0.0.9** built (linux/amd64 + darwin/arm64) from a clean `git archive` of b9113a9; Den-Bot pins 0.0.9; `simjam-test` answers `tasks` with floss_gaps marked experimental.
+
+## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (APPLIED 16:05 to Den-Bot, together with the two floss mid rests)
 **Changed (config only, in `env_polish/den-bot.polished.json`)**
 - 71 new fixed decor props (`world_state:false`): navy baseboards, turquoise wainscot and white chair rail on the back and side walls, a coral door, a framed window, a shelf with product boxes, an X-ray light box, a clock, a poster, a sink on the cabinet, two potted plants by the back wall, and a blue dentist chair on a rug facing the table.
 - The floor-standing lamp is replaced by a ceiling-hung light. `lamp_pole` and `lamp_boom` are removed (the pole was ~0.75 m from the arm bases, inside UR5e reach). `lamp_head` is unchanged in the same spot, now hanging from a ceiling mount and drop rod.
@@ -54,6 +69,8 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 - `run` (judges): **7/7 pass** in the new scene (tooth_24 loose), 55 s.
 - Task `crowns`: **pass** (twice; 0.4 / 0.3 mm). Task `gold`: **pass** (0.05 mm). Started with `{"command":"task",...}`, polled with `job`; `{"command":"tasks"}` lists every test and task with its start command and the last result of each task (logged when it finishes).
 - Task `brush`: **pass 4/4** (62.7 s, 1 re-grip; tips 0.5–1.6 mm off the faces, strokes 8–10 mm, bottom ≥ 0.7836). Cut to the front teeth (user, 15:30): left arm 24, 23 → brush back on the tray → right arm 25, 26. Teeth 24 and 23 already passed (tip 0.5–1.3 mm off the face, 8–9 mm strokes, bottom ≥ 0.782). Re-gripping the brush on the tray works once, not reliably twice.
+- **Fix written, not deployed or tested (16:00, local only, per the user):** new fixed props `floss_rest_mid_l/r` at (0.64, ±0.10), top z 0.773 (same as the tray rests; outside the top-cam tooth area x < 0.62, clear of the brush and gripper paths). `task_floss_gaps` with `FLOSS_HANDOFFS = True` carries the level rod tray → mid rests (16.5 cm, 2 steps) → re-grip → front tooth tops 23–26 (10 cm) → re-grip → gap (≤ 13 cm, 1 step). The rim was rejected: it is 6 mm wide, so closing fingers would clamp the rim, not the rod. Needs a sim-world props update + part restart (which terminates the sandbox; `start_simulation` after). Other tests and tasks do not use these rests. Set `FLOSS_HANDOFFS = False` for the old carry.
+- **Root cause found (15:55).** Carry split into straight 5 cm single-axis hops, exactly like the passing floss_x/y/z moves, with a hold check after each: the rod is lost at **hop 3 of 10** (after 15 cm of straight −x travel; the first 10 cm are fine, which is why floss_x passes). The 1.8 mm rod slides ~5 mm down the 22 mm finger pads at every start/stop (hold check measured 5–6 mm after one test), so after about three moves it is past the bottom of the pads and falls. Direction, turn and tilt are not the cause. Fix options for next time: (1) set the rod down on a rest near the jaw and re-grip every ~10 cm (like `regrip`), or a pair of rests next to the jaw so the carry is ≤ 10 cm; (2) grip the rod near the top of the pads (more sliding room; limited by the tray, ~4 mm); (3) a thicker floss rod or higher gripper force if the isaac-sim gripper exposes it.
 - Task `floss_gaps`, last tries (15:45–15:50): carry split into checked phases. The rod is lost in the **level slide** (no turn, no tilt), so tilt is not the cause. Level rod (user's call) with the gap near the rod middle (outer pad 17 cm out, inner end inside the U, 19 mm short of the far teeth), two side gaps 21-22 and 20-21: still lost in the slide. The joint path is smooth (≤ 3.5° a step, offline). Not solved; marked experimental in `tasks`.
 - Task `floss_gaps` (half mouth): **fails**: the rod is lost on the carry to the first gap in every run (5 runs), about 27 s in, whatever the step size. Cause not found in time; known issue.
 

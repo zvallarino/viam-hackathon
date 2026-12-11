@@ -51,6 +51,8 @@ How each test does it, plus the deviations, is in QC.md round 4:
 
 **What passes (15:50, Den-Bot):** `{"command":"run"}` → 7/7 (count_teeth, gaps, colors, floss_pick, floss_x, floss_y, floss_z), 55 s. Tasks: `crowns` pass, `gold` pass, `brush` pass (front teeth 24, 23 left arm → tray → 25, 26 right arm). `floss_gaps` does not pass yet (experimental). `{"command":"tasks"}` lists all of them with their start commands and last results.
 
+**Experimental:** `floss_gaps` (task 9) is experimental: it is listed and runnable, but it is not counted as passing. Every task stops after at most 240 s (`TASK_TIMEOUT_S`) and reports `timed out` instead of hanging.
+
 **Tasks 6–9 run on `code-1`** as background jobs: `{"command":"task","name":"brush|gold|crowns|floss_gaps"}`, then poll `{"command":"job"}`; `{"command":"stop"}` cancels. Each starts with a reset. Results and decisions: QC.md round 6.
 
 ## 6. Brush every tooth (one arm at a time)

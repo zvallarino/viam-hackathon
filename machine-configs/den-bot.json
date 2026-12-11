@@ -1266,6 +1266,48 @@
             ]
           },
           {
+            "name": "floss_rest_mid_l",
+            "type": "cube",
+            "size": 1,
+            "fixed": true,
+            "color": [
+              0.7,
+              0.72,
+              0.75
+            ],
+            "position": [
+              0.64,
+              0.1,
+              0.7615
+            ],
+            "scale": [
+              0.02,
+              0.02,
+              0.023
+            ]
+          },
+          {
+            "name": "floss_rest_mid_r",
+            "type": "cube",
+            "size": 1,
+            "fixed": true,
+            "color": [
+              0.7,
+              0.72,
+              0.75
+            ],
+            "position": [
+              0.64,
+              -0.1,
+              0.7615
+            ],
+            "scale": [
+              0.02,
+              0.02,
+              0.023
+            ]
+          },
+          {
             "name": "pick_stand",
             "type": "cube",
             "size": 1,
