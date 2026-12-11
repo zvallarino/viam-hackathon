@@ -159,10 +159,10 @@ BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this f
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
-FLOSS_TEETH = list(range(17, 23))    # left side gaps 17-18 .. 21-22 (user's call, for time), left arm outer
+FLOSS_TEETH = [20, 21, 22]           # two side gaps, 21-22 then 20-21 (user's call, for time), left arm outer
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
-FLOSS_SLOPE = 0.25                   # rod rises inward 25 mm per 100 mm so it clears the teeth across the arch
-FLOSS_OUT = 0.05                     # outer pad this far outside the gap (clear of the gum, which ends ~18 mm out)
+FLOSS_SLOPE = 0.0                    # level rod (user's call); the inner end stays inside the U, short of the far teeth
+FLOSS_OUT = 0.17                     # outer pad this far outside the gap; inner pad 0.09 in, rod end 0.11 in (inside the U, clear of the far teeth)
 FLOSS_APPROACH = 0.035               # enter each gap from this far above
 FLOSS_SAFE_Z = 0.87                  # gap-to-side travel / turn-over height
 FLOSS_SAW = 0.008                    # saw stroke along the rod, each way
