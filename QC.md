@@ -31,6 +31,8 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 **Floss geometry (task 9).** Gum top z = **0.780**. The rod goes into each gap at the middle of the shorter tooth (`(0.780 + top)/2`, ≈ 0.788–0.792) and never lower than 0.787 at the gap. It is tilted (rises 25 mm per 100 mm inward) because a level rod 300 mm long would hit the teeth across the arch; at the gap faces it is ± 3 mm, so its lowest point over the gum (± 18 mm) is ≥ 0.7826. Outer pad 50 mm outside the gap (gum ends ~18 mm out). Left-side gaps: left arm holds the outer end; before 25-26 the rod is lifted to z 0.87 and turned 180° about its middle, so each arm stays on its own side. Saw ± 8 mm along the rod twice per gap. The rod slides a few mm in the pads, so the rod-in-pad offset is measured once after pickup (world pose; documented shortcut) and added to the pad targets.
 
+**Restart lesson (3rd time).** `viam machines part restart` on Den-Bot terminates the Isaac sandbox; recover with MCP `start_simulation` (~4 min). Batch scene changes so this happens once.
+
 **Scene change.** `tooth_24` is now a loose prop (mass 0.03) standing on the gum (centre z 0.794) instead of fixed and sunk 3 mm, so the arm can take it out. Needs a part restart (props are built at startup).
 
 ## 2026-12-11 · Round 5: template module form (`hackathons:dentist-bot`)
