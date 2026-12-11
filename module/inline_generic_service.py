@@ -752,7 +752,7 @@ class GenericService(Generic, EasyResource):
             off = 1000 * math.hypot(cp["position"][0] - tp["position"][0], cp["position"][1] - tp["position"][1])
             seat = 1000 * (cp["position"][2] - CROWN_H / 2 - (tp["position"][2] + TOOTH_DIMS[KIND[n]][2] / 2))
             tilt = self.upright_deg(cp["orientation_wxyz"])
-            good = off <= 5 and abs(seat) <= 4 and tilt <= 10
+            good = off <= 3 and abs(seat) <= 3 and tilt <= 10
             ok &= good
             res[n] = {"crown": crown, "centre_off_mm": round(off, 1), "seat_mm": round(seat, 1),
                       "tilt_deg": round(tilt, 1), "passed": good}
@@ -782,7 +782,7 @@ class GenericService(Generic, EasyResource):
         tilt = self.upright_deg(gp["orientation_wxyz"])
         moved = 1000 * math.hypot(op[0] - old[0], op[1] - old[1])
         on_tray = abs(op[0] - TRAY_X) < 0.1 and abs(op[1]) < 0.22 and op[2] > TRAY_TOP
-        ok = off <= 4 and abs(seat) <= 4 and tilt <= 10 and moved > 30 and on_tray
+        ok = off <= 3 and abs(seat) <= 3 and tilt <= 10 and moved > 30 and on_tray
         return {"passed": ok, "summary": f"black tooth moved {moved:.0f} mm to the tray: {on_tray}; gold tooth "
                 f"{off:.1f} mm from the slot centre, seat {seat:.1f} mm, tilt {tilt:.1f} deg",
                 "metrics": {"slot": slot, "gold_off_mm": round(off, 2), "seat_mm": round(seat, 2),
@@ -828,7 +828,7 @@ class GenericService(Generic, EasyResource):
             await self.move_both({side: at(0.02, hi + 0.015)}, steps=2)
             rec["stroke_mm"] = round(1000 * (max(rec["z"]) - min(rec["z"])), 1)
             rec["passed"] = (max(abs(v) for v in rec["tip_mm"]) <= 4 and rec["stroke_mm"] >= 6
-                             and rec["bottom_min"] >= GUM_TOP)
+                             and rec["bottom_min"] >= GUM_TOP + 0.001)
             rec["bottom_min"] = round(rec["bottom_min"], 4)
             log[n] = rec
 
@@ -937,14 +937,14 @@ class GenericService(Generic, EasyResource):
                 break
             await self.move_both(self.floss_pads(gp, u, z, outer), steps=1)
             checks = [self.rod_check(await self.truth("floss"), gp, u, top)]
-            for sh in (FLOSS_SAW, -FLOSS_SAW, 0.0):   # saw left and right along the rod
+            for sh in (FLOSS_SAW, -FLOSS_SAW, FLOSS_SAW, -FLOSS_SAW, 0.0):   # saw left and right along the rod, twice
                 await self.move_both(self.floss_pads(gp, u, z, outer, shift=sh), steps=1)
                 checks.append(self.rod_check(await self.truth("floss"), gp, u, top))
             await self.move_both(above, steps=1)
             r = {"gap_xy": [round(float(v), 4) for v in gp], "z": round(z, 4), "outer_arm": outer,
                  "max_side_mm": max(c["side_mm"] for c in checks), "in_gap": all(c["below_top"] for c in checks),
                  "lowest_over_gum": min(c["low_over_gum"] for c in checks)}
-            r["passed"] = r["max_side_mm"] <= FLOSS_SIDE_MM and r["in_gap"] and r["lowest_over_gum"] >= GUM_TOP
+            r["passed"] = r["max_side_mm"] <= FLOSS_SIDE_MM and r["in_gap"] and r["lowest_over_gum"] >= GUM_TOP + 0.001
             ok &= r["passed"]
             log[f"{a}-{b}"] = r
         await self.move_both({s: (*p[:2], FLOSS_SAFE_Z, self.yaws[s]) for s, p in self.pads.items()}, steps=2)
