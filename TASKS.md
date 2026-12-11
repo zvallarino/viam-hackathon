@@ -49,6 +49,8 @@ How each test does it, plus the deviations, is in QC.md round 4:
 ## Reset rule for every test
 `reset` puts the floss and the tools back where they started (`sim-world` `{"command":"reset"}`) and sends both arms home. A test only counts if it passes twice in a row after a reset.
 
+**Tasks 6–9 run on `code-1`** as background jobs: `{"command":"task","name":"brush|gold|crowns|floss_gaps"}`, then poll `{"command":"job"}`; `{"command":"stop"}` cancels. Each starts with a reset. Results and decisions: QC.md round 6.
+
 ## 6. Brush every tooth (one arm at a time)
 - [ ] The left arm brushes teeth 17–24 (+y side) and the right arm 25–32. The brush is put down on the tray and picked up by the other arm to switch.
 - [ ] For each tooth, the brush head sits at the tooth's outer face and strokes up and down at least twice.
