@@ -159,6 +159,7 @@ BRUSH_REGRIP = 0.002                 # re-grip the brush once it has slid this f
 HOME_PAD = {"left": (0.45, 0.25, 0.95, math.pi), "right": (0.45, -0.25, 0.95, 0.0)}   # parked, out of the way
 READY_PAD = {"left": (0.70, 0.17, 0.90, 0.0), "right": (0.70, -0.17, 0.90, 0.0)}   # first stop from home
 # task 9: floss every gap (rod held by both arms)
+TASK_NOTES = {"floss_gaps": "experimental, does not pass yet: the rod slips out of the pads on the 40 cm carry to the jaw (QC.md round 6)"}
 FLOSS_TEETH = [20, 21, 22]           # two side gaps, 21-22 then 20-21 (user's call, for time), left arm outer
 FLOSS_T = 0.0018                     # rod thickness (1/3 of the smallest gap)
 FLOSS_SLOPE = 0.0                    # level rod (user's call); the inner end stays inside the U, short of the far teeth
@@ -1147,7 +1148,8 @@ class SimJamTest(Generic, EasyResource):
             return {"tests (each runs on its own; 'run' runs all 7 in order)": {
                         n: {"command": {"command": "test", "name": n}} for n in self.TESTS},
                     "tasks (background jobs: start, then poll 'job'; 'stop' cancels)": {
-                        n: {"command": {"command": "task", "name": n}, "last": log.get(n, "not run since the module started")}
+                        n: {"command": {"command": "task", "name": n}, "last": log.get(n, "not run since the module started"),
+                            **({"note": TASK_NOTES[n]} if n in TASK_NOTES else {})}
                         for n in self.TASKS},
                     "running": (self.job["name"] if getattr(self, "job", None) and not self.job["task"].done() else None)}
         if cmd == "stop":     # cancel a running task
