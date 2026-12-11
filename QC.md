@@ -11,6 +11,22 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
+## 2026-12-11 · Round 7: office decor + ceiling light + front-cam (`env-polish` branch, NOT applied yet)
+**Changed (config only, in `env_polish/den-bot.polished.json`)**
+- 71 new fixed decor props (`world_state:false`): navy baseboards, turquoise wainscot and white chair rail on the back and side walls, a coral door, a framed window, a shelf with product boxes, an X-ray light box, a clock, a poster, a sink on the cabinet, two potted plants by the back wall, and a blue dentist chair on a rug facing the table.
+- The floor-standing lamp is replaced by a ceiling-hung light. `lamp_pole` and `lamp_boom` are removed (the pole was ~0.75 m from the arm bases, inside UR5e reach). `lamp_head` is unchanged in the same spot, now hanging from a ceiling mount and drop rod.
+- New camera `front-cam` at (1.05, 0, 0.95) aimed at the jaw (0.48, 0, 0.78), 1280x720, colour only. Nothing references it.
+- **Unchanged:** the table and everything on it (teeth, gums, tray, tools), both arms and grippers, `top-cam`, `scene-cam`, `wrist-cam`, all services and modules (`dentist-bot` 0.0.7 as live at 15:53).
+
+**Built on** the live config read at 15:53 (`env_polish/den-bot.before-polish.json`), after Zach paused. `env_polish/build_polish.py` re-checks everything (304 checks, see `env_polish/CHANGES.md`): only the two lamp props are removed, every other existing item is identical, no new prop touches the table or another object, and none blocks a camera's view of the jaw. `env_polish/diff.txt` lists one line per added/removed item.
+
+**Known edge cases (not fixed, by choice):** with the gripper at full stretch (~1.0 m from the shoulder), the plant leaves (0.97–1.04 m) and the light panel (1.02 m) are at the edge of reach; the existing `cabinet` (0.85 m) is already within the left arm's reach. The new back and side walls show in `scene-cam`'s background, which `simjam-test` uses as its colour camera.
+
+**To apply:** CONFIGURE tab → JSON view → paste `env_polish/den-bot.polished.json` → save → `viam machines part restart --part ca182f1f-0a02-4e93-a653-a4bbf16a86fc` (~3 min). If the live config changed since 15:53, re-run `python3 env_polish/build_polish.py` on a fresh `den-bot.before-polish.json` first. Reload any open Viam tab before the next save, or that save will drop the decor.
+**Rollback:** paste `env_polish/den-bot.before-polish.json` back and restart.
+**Check after applying:** `scene-cam` and `front-cam` images show the office; tasks still pass.
+**Status:** not applied (no write access from this session); handed to Zach via this branch.
+
 ## 2026-12-11 · Round 6: dental tasks 6–9 on code-1 (`dental-tasks` branch)
 
 **How code-1 is updated now (decision).** The Viam inline editor and the MCP read/update tools only handle files up to ~32 KB; the service is 40+ KB. code-1 is now `module/inline_loader.py`: it downloads `module/inline_generic_service.py` from GitHub at a pinned `COMMIT` and `exec`s it (cached in the temp dir). Update = commit + push, `python scripts/make_inline.py` first, then a one-line `COMMIT` edit to code-1 (MCP `edit_inline_module_code`). Needs the repo public (it is, since 14:40). Single source of truth stays `src/models/simjam_test.py`.
