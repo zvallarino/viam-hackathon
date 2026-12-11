@@ -806,10 +806,17 @@ class GenericService(Generic, EasyResource):
         await self.move_both({side: (p[0], p[1], gz + self.brush_slip + 0.002, 0.0)}, steps=3)
         await g.open()
         await asyncio.sleep(0.4)
-        await self.move_both({side: (p[0], p[1], gz, 0.0)}, steps=1)
+        await self.move_both({side: (p[0], p[1], gz + 0.03, 0.0)}, steps=1)
+        await asyncio.sleep(0.3)
+        p, gz = await self.tray_grip("brush")          # where it settled (like the first pick)
+        q = (await self.truth("brush"))["orientation_wxyz"]
+        yaw = 2 * math.atan2(q[3], q[0])                # brush local x = across it: close along that
+        await self.move_both({side: (p[0], p[1], gz + 0.03, yaw)}, steps=1)
+        await self.move_both({side: (p[0], p[1], gz, yaw)}, steps=2)
         await g.grab()
         await asyncio.sleep(0.6)
-        await self.move_both({side: (p[0], p[1], SAFE_Z, 0.0)}, steps=2)
+        await self.move_both({side: (p[0], p[1], SAFE_Z, yaw)}, steps=2)
+        self.brush_home = (p, gz)
         self.brush_off, self.brush_slip = gz - p[2], 0.0
         self.regrips += 1
 
