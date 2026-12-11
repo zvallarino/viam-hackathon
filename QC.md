@@ -11,6 +11,119 @@ Machine: Den-Bot (hackathons org, Sim Jam location), part `ca182f1f-0a02-4e93-a6
 
 ---
 
+## 2026-12-11 · Round 5: template module form (`hackathons:dentist-bot`)
+**Changed**
+- The repo now has the `viam-devrel/simjam-module-template` layout: `meta.json`, `build.sh`, `setup.sh`, `requirements.txt`, `src/main.py`, `src/models/simjam_test.py`, `scripts/rename.py` and `LICENSE` (Apache-2.0).
+- `src/models/simjam_test.py` is `module/dentist.py` (the live inline code) ported to the template:
+  - class `SimJamTest`, model `hackathons:dentist-bot:simjam-test`, with `reconfigure()`
+  - `reset` / `run` / `status` per the template contract (`run` adds `run_time_s`)
+  - Pillow and numpy come from `requirements.txt`, so the runtime `uv pip install` hack is gone in this form
+- **`run` is shorter.** In `run`, X/Y/Z are chained on the grip from `floss_pick`; if the hold was lost, they reset and re-pick. Run on their own (`test`), they still reset and re-pick first. Reason: the old `run` took ~2 min, longer than a DoCommand call waits, and judges call `run` directly.
+- `meta.json` visibility is **private** until submission. Switch it to `public` before `viam module update` at submit time.
+- `gen_scene.py` also writes `machine-configs/isaac.json`: the submission config, with the registry module and the `simjam-test` service instead of the inline `code-1`.
+
+**Verified locally** (Python 3.12, viam-sdk 0.86.1): importing via `main.py` registers the model; `validate_config` returns the 7 dependencies; `new`, `status` and unknown-command behave as the template expects; the PNG decoder matches Pillow bit for bit; the JPEG path works; IK reaches the floss grasp (0.0003 mm) and FK reproduces the home pose.
+
+**Registered and built (approved by the user):**
+- `hackathons:dentist-bot` is registered and **private**.
+- 0.0.1 failed: `./setup.sh: Permission denied`, because files uploaded from Windows lose the exec bit. That version number is now used up.
+  - Fix: `meta.json` runs `sh setup.sh` / `sh build.sh`; the exec bit is set in git; `.gitattributes` forces LF.
+  - The first upload also included an untracked local `.claude/settings.local.json` (54 bytes of permissions, no secrets).
+  - **Rule: build only from a clean `git archive HEAD` export** (`--path <export>`), never from the working folder.
+- 0.0.2 built. Added to Den-Bot as service `simjam-test` beside the inline `code-1`. Den-Bot's module version is pinned (now 0.0.5) so it picks up each build.
+- 0.0.2 `run`: **6/7**, 55 s. Chaining X/Y/Z on one grip let the rod slip; Y failed.
+- 0.0.3: between the chained axis tests the rod is set back on its rests and re-gripped (`regrip`, ~5 s). Result **6/7**: X failed the hold check.
+- 0.0.4: the hold check reports vertical and sideways separately. Result 7/7. It showed the real cause: the 1.8 mm rod **slides down the finger pads** 5–6 mm during the X/Y moves (sideways ≤ 0.7 mm). It stays pinched and is carried the full 50 mm.
+- 0.0.5: the vertical hold limit went from 6 to 10 mm. That's about half the ~22 mm pad height, so the rod is still between the pads. A gripper that lets go drops its end by tens of mm, so the test can still fail. Sideways limit 15 mm.
+
+**Verified on Den-Bot with the built module 0.0.5:** `run` passed **7/7 twice in a row**, in 53.4 s and 52.5 s (it starts with a reset). Max slide in the pads: 5.4 mm.
+
+**Known weakness:** the rod slides in the pads (2F-85 on a 1.8 mm rod).
+- To improve: grip force/friction, or one smooth move instead of 10 mm steps.
+
+**Source of truth is now `src/models/simjam_test.py`.**
+- `module/dentist.py` and the inline `code-1` service are the older inline copy: no regrip, the 6 mm 3-D hold check, and runtime Pillow.
+- Remove both once the team agrees.
+
+---
+
+## TODO (owed)
+- **Single source for scene values.** The jaw centre, scale, gum height, tooth sizes, expected conditions and camera poses are written twice: in `scripts/gen_scene.py` and as constants in `module/dentist.py` (`CAM_POS`, `GUM_TOP`, `TOOTH_DIMS`, `EXPECTED`, `SCENE_POS`/`SCENE_TGT`, the detection window, the numbering's y = 0 / +x assumption). Moving, rotating or rescaling the jaw needs a hand edit in both, and they can drift apart.
+  - Plan (~15 min): `gen_scene.py` writes these values into the `simjam-test` / `code-1` service attributes; the module reads them in `new()`.
+  - Until then, any jaw change means updating those constants by hand and rerunning `{"command":"run"}`.
+
+---
+
+## 2026-12-11 · Round 4: test abilities (TASKS.md tests 1–4)
+**Decisions**
+- **Where the code runs:** in an inline Python module on Den-Bot (service `code-1`). The source is mirrored in `module/dentist.py`. Creating an API key for a local client needed approval, and the inline module needs no key. It will move to the template module for release.
+- **New sensor `top-cam`:** a depth camera looking straight down from (0.45, 0, 1.5), 1280×1280, fov 26° (≈0.5 mm per pixel at the teeth). Top-down means every tooth top is visible, with no occlusion.
+- **Vision (tests 1–3) uses only the camera.** Depth is turned into world x, y and height. A pixel counts as a tooth when it is flat (low depth gradient, so side faces are dropped) and stands more than 6 mm above the gum top (0.78 m), inside the jaw area. 4-connected blobs of at least 8×8 mm are teeth.
+- **Numbering:** blobs at +y are sorted front to back as 24→17; blobs at −y as 25→32.
+- **Gap** = the smallest distance between the top-face pixels of neighbouring teeth.
+- **Color:** mean brightness below 0.25 is a cavity, below 0.72 is minor, otherwise healthy.
+- **Grading uses ground truth:** `get_prop_pose` plus the known tooth sizes. The abilities never read prop poses; only the grader does.
+- **Negative checks run inside each test**, so each test can fail:
+  - Count: move tooth_31 off the jaw; the count must read 15.
+  - Gaps: slide tooth_21 against tooth_22; that gap must read closed.
+  - Colors: swap tooth_24 with tooth_30; the cavity must follow to 30.
+  - Each check then restores the moved props with `park_props`.
+- **Floss (test 4):** both arms grasp the rod top-down at ±13 cm from its middle, with jaws closing across the rod. Moves use `move_to_position` in each arm's base frame, with the finger pads 140 mm below the flange. The two arms are launched together with `asyncio.gather`, and the start skew is measured.
+  - Pass: lift ≥ 45 mm, tilt < 10°, and both grippers holding.
+  - Axis moves: 50 ± 5 mm, drift < 5 mm, start skew ≤ 0.2 s; then the arms return.
+  - The floss start position comes from the known tray setup (`get_prop_pose`), not from vision. Vision-guided grasping is a later improvement.
+- **Commands on `code-1`:**
+  - `{"command":"test","name":"count_teeth|gaps|colors|floss_pick|floss_x|floss_y|floss_z"}` runs one test.
+  - `{"command":"run"}` runs all of them in order, with a reset before the floss group.
+  - Also `reset`, `status`, `probe`, and `set` (tune constants live).
+**Fixes found while making the tests pass**
+- **Camera axes:** the top-cam image is mirrored in x relative to the first guess: world x = 0.45 + v·depth/f. Calibrated against `get_prop_pose`; centres now agree within 0.2 mm.
+- **Gaps read ~0.5 mm high:** the flatness filter shaved the tooth edges. Each tooth top is now grown back over neighbouring pixels at the same height (±0.8 mm). Worst error 0.45 mm.
+- **Closed-gap check:** pushing tooth_21 into tooth_22 merges the two tops, which shifts the numbering. The check is now "one pair fewer, or a gap ≤ 0.5 mm"; it reads 0.03 mm.
+- **Results must be plain Python:** numpy values broke the protobuf response, so every result goes through `plain()`.
+- **No Pillow in the inline venv** (and no pip). The module installs Pillow with `uv` on first use. PNG and raw RGBA decode without it.
+- **Glare:** the straight-down camera sees the overhead light reflected off every flat tooth top; the black tooth read 0.95. Colour is now sampled in the angled `scene-cam`: each tooth's 3-D top centre, found by top-cam depth, is projected with scene-cam's pose and intrinsics, and a 3×3 median patch is taken.
+- **Washed-out lighting:** grey 0.55 renders at ~0.90, so colour classes are relative to the median tooth (the healthy majority). A drop of more than 0.25 is a cavity; more than 0.025 is minor. Measured drops: cavity 0.45; minor 0.045–0.05; healthy ≤ 0.01.
+- **The Isaac arm has no `move_to_position`** ("IK is Viam's job"). Added our own UR5e IK: standard DH, damped least squares from the current joints, steps capped at 0.2 rad, and the result wrapped the short way round. FK of the home joints reproduces `get_end_position` exactly. The arms then get `move_to_joint_positions`.
+- **Moves while holding the rod** are split into 10 mm steps that both arms take together, so the rod isn't stretched or tilted.
+- **Finger-pad depth `TCP_MM`:** 140 mm lifted the rod only 28 of 50 mm, so it was tuned to 155 mm.
+- **The 2F-85 reports "not holding" on a 1.8 mm rod** (it closes almost fully). A gripper now counts as holding if it reports holding, or if the rod's axis passes within 6 mm of its pads. If one side lets go, the rod tips away and the check fails. Measured: 1.3–1.6 mm.
+- **Each floss move test (X/Y/Z) resets and re-picks first.** A run once inherited a dropped rod, and a rod lying on the tray can't be re-grasped (the fingertips would hit the tray).
+**Verified:** `{"command":"run"}` passed 7/7 twice in a row; each run starts with a reset. Each test also passed on its own.
+
+| Test | Run 1 | Run 2 |
+|---|---|---|
+| count_teeth | 16 teeth, worst centre error 0.18 mm, 15 with one removed | same |
+| gaps | 15 pairs, worst error 0.45 mm, smallest 22-23 = 5.54 mm (true 5.39), closed gap = 0.03 mm | same |
+| colors | cavity [24], minor [20, 29], 13 healthy; after the swap, cavity → [30] | same |
+| floss_pick (4A) | lift 48.8 mm, tilt 0.1°, rod 1.3 / 1.8 mm from the pads | 48.6 mm, 0.08° |
+| floss_x (4B) | 49.95 mm, drift 0.9 mm, skew 0 s | 50.0 mm, drift 1.3 mm |
+| floss_y (4C) | 49.55 mm, drift 0.4 mm | 50.7 mm, drift 0.9 mm |
+| floss_z (4D) | 48.9 mm, drift 0.1 mm | 48.5 mm, drift 0.2 mm |
+
+Live module source: inline module v17, mirrored line for line in `module/dentist.py`.
+
+- **`run` takes ~2 min:** longer than an MCP/CLI call waits. The run continues on the machine; read the result with `{"command":"status"}`.
+- `scripts/gen_scene.py` now writes `top-cam`, the inline module entry and `code-1`, so regenerating keeps them.
+- **Incident:** the part restart for `top-cam` left the sandbox `terminated` again (the same as in round 3). Recovered with `start_simulation`. Rule: after every restart, check `read_simulation`.
+
+---
+
+## 2026-12-11 · Round 3: gaps, floss and tool sizes
+**Changed**
+- Tooth gap raised from 1 mm to 2 mm (real size), with an extra check that clears the front-teeth midline. The smallest gap is now 5.4 mm (`tooth_22`/`tooth_23`).
+- **Floss:** a movable rod, 1.8 mm square (1/3 of the smallest gap) and 300 mm long, sitting on two rests so both grippers can wrap it. It replaces the fixed capsule spool. Isaac's movable props can only be boxes.
+- **Floss pick:** one blade, 1.8 mm thick (floss thickness), 30 × 70 mm, on a stand. Isaac can't join two boxes, so the handle is the same thickness, which you allowed.
+- **Gold tooth** is now the same size as `tooth_24` (15 × 18 × 27 mm).
+- **Crowns** are the `tooth_20` size plus 1.5 mm per side (24 × 27 × 26 mm), so they fit over the tooth.
+- The tray is wider (200 mm) to make room for two rows.
+- Added `TASKS.md`, the pass/fail checklist.
+
+**Gripper check:** the logs have no gripper errors (only normal startup waits), and both grippers report `ready`.
+**Incident:** the restart left the cloud GPU sandbox terminated (offline for more than 6 minutes). I restarted it with Viam MCP `start_simulation`. If Den-Bot stays offline, check `read_simulation`.
+**Check:** `status` shows 44 transforms (32 jaw + 3 tray + 3 rests/stand + 6 tools), matching the count. The scene camera shows the floss on its rests, the pick on its stand, the crowns and the gold tooth.
+**Status:** verified. The arms still start pointed away from the jaw (carried over from round 2).
+
 ## 2026-12-11 · Round 2: dentist office with two arms (`jaw-scene` branch)
 **Changed**
 - Two **UR5e** arms (`left-arm` at y=+0.42, `right-arm` at y=-0.42), each with a **Robotiq 2F-85** gripper, mounted on a table top at z=0.75 m.

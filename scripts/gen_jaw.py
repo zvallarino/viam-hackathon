@@ -56,7 +56,7 @@ TOOTH_TYPES = [
 LEFT_NUMBERS = [24, 23, 22, 21, 20, 19, 18, 17]  # patient's left, midline outward
 RIGHT_NUMBERS = [25, 26, 27, 28, 29, 30, 31, 32]  # patient's right, midline outward
 
-GAP_MM = 1.0  # space between neighboring teeth, along the arch
+GAP_MM = 2.0  # min space between neighboring teeth (real mm); room for a crown plus floss
 GUM_HEIGHT_MM = 10.0  # how far the gum rises off the table
 GUM_EXTRA_DEPTH_MM = 4.0  # gum is wider (cheek-to-tongue) than the teeth
 TOOTH_EMBED_MM = 1.0  # teeth sit slightly sunk into the gum
@@ -97,7 +97,12 @@ def layout_half() -> list[dict]:
         while True:
             x, y, heading = centerline(s + w / 2)
             if not out:
-                break
+                # Central incisor: clear its mirror image across the midline by a full gap.
+                a = rect_corners(x, -y, w + 2 * GAP_MM, d, -heading)
+                if not rects_overlap(a, rect_corners(x, y, w, d, heading)):
+                    break
+                s += 0.05
+                continue
             # On the curve the inner corners crowd together: slide the tooth
             # along the arch until it clears its neighbor by a full gap.
             prev = out[-1]
@@ -136,6 +141,26 @@ def rects_overlap(a, b) -> bool:
             if max(pa) < min(pb) or max(pb) < min(pa):
                 return False
     return True
+
+
+def _pt_seg(p, a, b):
+    ax, ay = a; bx, by = b; px, py = p
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def poly_dist(a, b):
+    """Shortest distance between two non-overlapping convex quads."""
+    return min(min(_pt_seg(p, q[i], q[(i + 1) % 4]) for p in r for i in range(4))
+               for r, q in ((a, b), (b, a)))
+
+
+def min_gap(footprints):
+    """Smallest gap (m) between neighboring teeth along the arch, and which pair."""
+    by_num = {f[0]: f[3] for f in footprints}
+    pairs = [(n, n + 1) for n in range(17, 32)]
+    return min((poly_dist(by_num[a], by_num[b]), a, b) for a, b in pairs)
 
 
 def build(scale: float, center: tuple[float, float], yaw_deg: float):
@@ -278,6 +303,8 @@ def main():
     ys = [p[1] for f in footprints for p in f[3]]
     print(f"scale {args.scale}x: {len(gum)} gum segments, {len(teeth)} teeth "
           f"(13 healthy, 2 minor, 1 cavity), no overlaps")
+    g, a, b = min_gap(footprints)
+    print(f"smallest gap: {g * 1000:.1f} mm (tooth_{a}/tooth_{b})")
     print(f"footprint: {(max(ys) - min(ys)) * 100:.1f} cm wide x {(max(xs) - min(xs)) * 100:.1f} cm deep")
     for num, kind, status, _c, _col in footprints:
         if status != "healthy":
