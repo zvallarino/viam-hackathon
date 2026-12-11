@@ -141,6 +141,8 @@ SCENE_PATCH = 1           # sample a (2k+1)^2 pixel patch (median)
 # colour classes are judged against the healthy majority (median tooth), because the sim lighting
 # compresses greys toward white (grey 0.55 renders ~0.90): a drop of > CAVITY_DROP is a cavity, > MINOR_DROP minor
 CAVITY_DROP = 0.25
+HOLD_VERT_MM = 10.0       # rod may slide this far down/up the finger pads and still count as held
+HOLD_SIDE_MM = 15.0
 MINOR_DROP = 0.025
 
 
@@ -536,8 +538,9 @@ class SimJamTest(Generic, EasyResource):
 
     async def holding(self):
         """Per gripper: the 2F-85 reports 'not holding' on a 1.8 mm rod (it closes almost fully), so a gripper also
-        counts as holding while the rod at that gripper stays within 6 mm of the pads vertically (a gripper that lets
-        go drops its end) and 15 mm sideways (the rod may swivel a little in the jaws while still pinched)."""
+        counts as holding while the rod at that gripper stays within 10 mm of the pad centre vertically (about half
+        the ~22 mm pad height: the thin rod slides 5-6 mm down the pads during moves but stays pinched; a gripper that
+        lets go drops its end by tens of mm) and 15 mm sideways."""
         fp = await self.truth("floss")
         w, x, y, z = fp["orientation_wxyz"]
         ry = np.array([2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)])
@@ -555,7 +558,7 @@ class SimJamTest(Generic, EasyResource):
             pad = np.array(pad)
             gap = c + float((pad - c) @ ry) * ry - pad     # pad -> nearest point on the rod axis
             vert, side = 1000 * abs(float(gap[2])), 1000 * float(np.hypot(gap[0], gap[1]))
-            out[s] = bool(rep) or (vert < 6.0 and side < 15.0)
+            out[s] = bool(rep) or (vert < HOLD_VERT_MM and side < HOLD_SIDE_MM)
             self.hold_detail[s] = {"gripper_reports": rep, "vertical_mm": round(vert, 1), "sideways_mm": round(side, 1)}
         return out
 
