@@ -41,3 +41,11 @@ This writes three files:
 
 To load the result, open Den-Bot's **CONFIGURE** tab, switch to the JSON view, paste in `machine-configs/den-bot.json` and save.
 Saving resets the cell.
+
+
+## Team
+
+- Zachary Vallarino
+- Jiang Lin
+- Eric Sanchez
+- Abraham Mendoza
